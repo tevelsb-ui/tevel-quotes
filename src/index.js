@@ -1,11 +1,27 @@
 // Tevel quotes – Cloudflare Worker (D1 + KV + Workers AI)
 import P1 from './app/part1.txt';
 import P2 from './app/part2.txt';
+import P2b from './app/part2b.txt';
 import P3 from './app/part3.txt';
 import P4 from './app/part4.txt';
-import THUMB_B64 from './thumb.b64.txt';
-const HTML = P1+P2+P3+P4;
-let THUMB = null;
+import P5 from './app/part5.txt';
+import P6 from './app/part6.txt';
+import P7 from './app/part7.txt';
+import A_0ce9be0bf3 from './assets/0ce9be0bf3.svg.txt';
+import A_2e8f1cdf19 from './assets/2e8f1cdf19.svg.txt';
+import A_3fbe759bc4 from './assets/3fbe759bc4.svg.txt';
+import A_48c6b7647f from './assets/48c6b7647f.svg.txt';
+import A_725094a9c1 from './assets/725094a9c1.svg.txt';
+import A_7662b97524 from './assets/7662b97524.svg.txt';
+import A_88689202f5 from './assets/88689202f5.svg.txt';
+import A_8a6708d407 from './assets/8a6708d407.svg.txt';
+import A_8c4dfe38a7 from './assets/8c4dfe38a7.svg.txt';
+import A_96c7922ac7 from './assets/96c7922ac7.svg.txt';
+import A_9e039cff16 from './assets/9e039cff16.svg.txt';
+import A_b5d83c5b97 from './assets/b5d83c5b97.svg.txt';
+import A_cc71e96411 from './assets/cc71e96411.svg.txt';
+const ASSETS = {'0ce9be0bf3': A_0ce9be0bf3,'2e8f1cdf19': A_2e8f1cdf19,'3fbe759bc4': A_3fbe759bc4,'48c6b7647f': A_48c6b7647f,'725094a9c1': A_725094a9c1,'7662b97524': A_7662b97524,'88689202f5': A_88689202f5,'8a6708d407': A_8a6708d407,'8c4dfe38a7': A_8c4dfe38a7,'96c7922ac7': A_96c7922ac7,'9e039cff16': A_9e039cff16,'b5d83c5b97': A_b5d83c5b97,'cc71e96411': A_cc71e96411};
+const HTML = P1+P2+P2b+P3+P4+P5+P6+P7;
 const AI_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/mistralai/mistral-small-3.1-24b-instruct'];
 
 const SCHEMA = [
@@ -102,7 +118,8 @@ export default {
     const url = new URL(req.url); const p = url.pathname; const M = req.method;
     try {
       await ensureSchema(env);
-      if (M === 'GET' && p === '/thumb.jpg') { if (!THUMB) THUMB = Uint8Array.from(atob(THUMB_B64.trim()), c => c.charCodeAt(0)); return new Response(THUMB, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } }); }
+      if ((M === 'GET' || M === 'HEAD') && p === '/thumb.jpg') { const t = await env.FILES.get('thumb', 'arrayBuffer'); if (!t) return new Response('not found', { status: 404 }); return new Response(M === 'HEAD' ? null : t, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=3600' } }); }
+      if (M === 'GET' && p.startsWith('/a/')) { const k = p.slice(3).replace(/\.svg$/, ''); const svg = ASSETS[k]; if (!svg) return new Response('not found', { status: 404 }); return new Response(svg, { headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=86400' } }); }
       if (M === 'GET' && p === '/favicon.ico') return new Response(null, { status: 204 });
       if (M === 'GET' && p.startsWith('/f/')) {
         const id = p.slice(3); if (!/^[a-z]_[A-Za-z0-9]{10,40}$/.test(id)) return new Response('not found', { status: 404 });
@@ -189,6 +206,7 @@ export default {
           q.pid = pid; await env.DB.prepare('UPDATE quotes SET data=? WHERE id=?').bind(JSON.stringify(q), m[1]).run();
           return json({ pid });
         }
+        if (p === '/api/thumb' && M === 'POST') { const type = (req.headers.get('content-type') || '').split(';')[0]; if (type !== 'image/jpeg') return err('bad type'); const buf = await readBody(req, 2 * 1024 * 1024); await env.FILES.put('thumb', buf); return json({ ok: true }); }
         if (p === '/api/cfg' && M === 'PUT') { const b = await readBody(req, 100000); JSON.parse(new TextDecoder().decode(b)); await kvSet(env, 'cfg', new TextDecoder().decode(b)); return json({ ok: true }); }
         if (p === '/api/files' && M === 'POST') {
           const type = (req.headers.get('content-type') || '').split(';')[0].trim(); if (!OK_TYPES.test(type)) return err('סוג קובץ לא נתמך (תמונה או PDF)');
