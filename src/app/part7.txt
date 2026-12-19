@@ -82,3 +82,24 @@ async function start(){
   db=true; await load(); renderEditor(); show('editor'); ensureThumb();
 }
 async function ensureThumb(){
+  try{ const r=await fetch('/thumb.jpg',{method:'HEAD',cache:'no-store'}); if(r.ok) return; }catch(e){}
+  try{
+    const ld=src=>new Promise((ok,no)=>{const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=src});
+    const q=s=>document.querySelector(s); await document.fonts.ready;
+    const [logo,sp,ar,spr,sun]=await Promise.all(['.logo','.d1','.d2','.d3','.d4'].map(s=>ld(q(s).getAttribute('src'))));
+    const c=document.createElement('canvas'); c.width=1200; c.height=630; const x=c.getContext('2d');
+    const g=x.createLinearGradient(0,0,700,900); g.addColorStop(0,'#4A5A45'); g.addColorStop(1,'#3A4A37'); x.fillStyle=g; x.fillRect(0,0,1200,630);
+    const dr=(im,X,Y,W,a)=>{x.globalAlpha=a; x.drawImage(im,X,Y,W,W*im.naturalHeight/im.naturalWidth); x.globalAlpha=1};
+    dr(sp,-150,-170,540,.7); dr(sp,900,420,420,.55); dr(ar,150,500,120,.9); dr(spr,950,60,62,.8); dr(sun,180,90,56,.85);
+    const lh=190, lw=lh*logo.naturalWidth/logo.naturalHeight; x.drawImage(logo,600-lw/2,90,lw,lh);
+    x.direction='rtl'; x.textAlign='center'; x.fillStyle='#F4ECDD'; x.font='700 84px Rubik, Assistant, sans-serif'; x.fillText('הצעת מחיר',600,415);
+    x.fillStyle='#ABBEA3'; x.font='600 36px Assistant, sans-serif'; x.fillText('והסכם עבודה',600,480);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.88)); await fetch('/api/thumb',{method:'POST',headers:{'content-type':'image/jpeg'},body:b});
+  }catch(e){}
+}
+document.addEventListener('click',async e=>{ if(e.target&&e.target.id==='logout'){ e.preventDefault(); await API('/api/logout',{method:'POST'}).catch(()=>{}); location.href='/' } });
+start();
+}
+</script>
+</body>
+</html>
