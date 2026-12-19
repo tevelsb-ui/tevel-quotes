@@ -1,0 +1,359 @@
+   '<div class="bank">'+(planOf(q)==='c'?'<b>אין צורך בתשלום עכשיו.</b> התשלום הראשון, '+nis(T.pays[0].a)+' (60%), משולם עם אישור תכנית ההורדה לייצור.<br><br>':'<b>תשלום ראשון: '+nis(T.pays[0].a)+'</b> ('+T.pays[0].pc+'%)<br>')+(S.bank?lines(S.bank).map(esc).join('<br>'):'פרטי החשבון יישלחו אליכם בוואטסאפ.')+(S.bit?'<br>ביט / פייבוקס: '+esc(S.bit):'')+'</div>'+
+   '')+'</section>'+
+  '<div class="foot"><img class="seal" src="'+SEAL+'" alt="תבל" style="height:120px;margin:0 auto 12px"><strong>תודה שבחרתם תבל, אנחנו כאן לשירותכם!</strong>'+lines(S.contacts).map(esc).join(' · ')+(S.email?'<br>'+esc(S.email):'')+'</div></div>';
+  c.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.go).scrollIntoView({behavior:'smooth'}));
+  const wa=$('#wa'); if(wa){
+    const cv=$('#sig'), cx=cv.getContext('2d'); let drawn=false, down=false;
+    const fit=()=>{const r=cv.getBoundingClientRect(), k=window.devicePixelRatio||1; cv.width=Math.max(1,r.width*k); cv.height=Math.max(1,r.height*k); cx.setTransform(k,0,0,k,0,0); cx.lineWidth=2.4; cx.lineCap='round'; cx.lineJoin='round'; cx.strokeStyle='#1d2418'; drawn=false; $('#sigph').classList.remove('hide')};
+    const pt=e=>{const r=cv.getBoundingClientRect(); return [e.clientX-r.left,e.clientY-r.top]};
+    const v=id=>$('#'+id).value.trim();
+    const upd=()=>{const n=v('sn'), ok=n.length>1&&$('#sok').checked&&drawn;
+      wa.disabled=!ok; wa.style.opacity=ok?1:.5;
+      const sg=$('#signed'); sg.classList.toggle('hide',!ok);
+      if(ok){ sg.innerHTML='<img class="seal" src="'+SEAL+'" alt="" style="float:left;height:110px;margin:0 0 6px 12px;transform:rotate(-8deg)"><b>אישור חתום · הצעה '+esc(qno(q))+'</b><br>'+esc(n)+' · '+esc(fd(new Date()))+'<br>סך '+nis(T.tot)+'<br><img alt="חתימה" src="'+cv.toDataURL('image/png')+'">'; } };
+    wa.onclick=async()=>{ if(owner||!PID){ $('#wamsg').textContent='בתצוגה המקדימה לא נשלח אישור.'; return }
+      wa.disabled=true; $('#wamsg').textContent='שולח…';
+      try{ await API('/api/pub/'+PID+'/approve',JSONB({name:v('sn'),inv:v('sinv'),invid:v('sinvid'),desc:v('sdesc'),sig:cv.toDataURL('image/png')})); const d=await API('/api/pub/'+PID); LIVE=d; renderClient(d.q,{...DEF_SET,...d.s},false); document.getElementById('s3').scrollIntoView({behavior:'smooth'}) }
+      catch(e){ wa.disabled=false; $('#wamsg').textContent='לא הצלחנו לשמור את האישור ('+e.message+'). נסו שוב, או כתבו לנו בוואטסאפ.' } };
+    cv.addEventListener('pointerdown',e=>{down=true; try{cv.setPointerCapture(e.pointerId)}catch(_){} const [x,y]=pt(e); cx.beginPath(); cx.moveTo(x,y)});
+    cv.addEventListener('pointermove',e=>{if(!down)return; const [x,y]=pt(e); cx.lineTo(x,y); cx.stroke(); if(!drawn){drawn=true; $('#sigph').classList.add('hide')}});
+    const end=()=>{if(down){down=false; upd()}}; cv.addEventListener('pointerup',end); cv.addEventListener('pointercancel',end);
+    $('#sigclr').onclick=()=>{fit(); upd()};
+    ['sn','sinv','sinvid','sdesc','sok'].forEach(i=>$('#'+i).addEventListener('input',upd));
+    requestAnimationFrame(()=>{fit();upd()}); const sro=new ResizeObserver(()=>{if(!drawn)fit()}); sro.observe(cv);
+  }
+
+  if(owner) $('#back').onclick=()=>show('editor');
+  const rb=$('#rcbtn'); if(rb) rb.onclick=async()=>{ const f=$('#rcpt').files[0], m=$('#rcmsg'); if(!f){m.textContent='בחרו קובץ של אישור ההעברה.';return} if(owner||!PID){m.textContent='בתצוגה המקדימה לא נשלח קובץ.';return}
+    rb.disabled=true; m.textContent='שולח…';
+    try{ let b=f; if(/^image\/(jpeg|png|webp)/.test(f.type)&&f.size>1.5e6){ const u=await toJpegURL(f,1800); b=await (await fetch(u)).blob() }
+      await API('/api/pub/'+PID+'/receipt?pay='+rb.dataset.pay,{method:'POST',headers:{'content-type':b.type||'application/octet-stream'},body:b}); const d=await API('/api/pub/'+PID); LIVE=d; renderClient(d.q,{...DEF_SET,...d.s},false); document.getElementById('s3').scrollIntoView(); }
+    catch(e){ rb.disabled=false; m.textContent='השליחה נכשלה ('+e.message+'). נסו שוב.' } };
+  show('client');
+}
+function show(v){['client','editor','none'].forEach(k=>$('#'+k).classList.toggle('hide',k!==v)); if(v==='editor') $('#hdr').innerHTML='<h1>הצעות מחיר</h1><p>מערכת ההצעות של תבל</p>'; scrollTo(0,0)}
+
+/* ---------- editor ---------- */
+let db=null, quotes=[], S={...DEF_SET}, cur=null, saveT=null;
+const LS = {get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+async function load(){
+  const r=await API('/api/data'); quotes=r.quotes||[]; S={...DEF_SET,...(r.cfg||{})}; S.bank=S.bank||DEF_SET.bank; APPR=r.appr||{}; REC=r.rec||{};
+}
+async function persist(q){ try{ const {_undo,...b}=q; await API('/api/quotes/'+encodeURIComponent(q.id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(q)}); return true }catch(e){ const m=document.querySelector('.side .msg:last-child'); if(m) m.textContent='שגיאה בשמירה: '+e.message; return false } }
+async function saveCfg(){ await API('/api/cfg',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(S)}) }
+function sortQ(){quotes.sort((a,b)=>String(b.date+b.id).localeCompare(String(a.date+a.id)))}
+
+function renderEditor(){
+  sortQ(); const e=$('#editor');
+  e.innerHTML='<div class="ed"><aside class="side"><button class="btn rust" id="nq">+ הצעה חדשה</button><h2>הצעות</h2><div class="ql">'+
+   (quotes.length?quotes.map(q=>'<button class="qi'+(cur&&q.id===cur.id?' on':'')+'" data-id="'+esc(q.id)+'"><b>'+esc(q.cl?.n||'ללא שם')+'<span class="st s'+(q.st||0)+'">'+esc(STATUS[q.st||0])+'</span></b><span>'+esc(qno(q))+' · '+esc(fd(pd(q.date)))+' · '+nis(totals(q).tot)+'</span></button>').join(''):'<p class="msg">עוד אין הצעות. לחצי על "הצעה חדשה".</p>')+
+   '</div><button class="btn alt" id="cfgb">הגדרות קבועות</button><p class="msg">'+'נשמר אוטומטית.'+' <a href="#" id="logout" style="color:inherit">יציאה</a>'+'</p></aside><main class="pane" id="pane"></main></div>';
+  e.querySelector('#nq').onclick=()=>{cur=newQuote(quotes);quotes.push(cur);persist(cur);renderEditor()};
+  e.querySelectorAll('.qi').forEach(b=>b.onclick=()=>{cur=quotes.find(q=>q.id===b.dataset.id);renderEditor()});
+  e.querySelector('#cfgb').onclick=renderCfg;
+  if(!cur&&quotes.length) cur=quotes[0];
+  cur?renderForm():($('#pane').innerHTML='<h2>ברוכה הבאה</h2><p>כאן בונים הצעת מחיר חדשה: פרטי הלקוח, הפריטים עם המפרט והמחיר, ותנאי התשלום. בסוף לוחצים "צור קישור ללקוח" ושולחים אותו בוואטסאפ.</p><p class="warn">לפני ההצעה הראשונה כדאי למלא בהגדרות הקבועות את פרטי הבנק ומספר העוסק.</p>');
+}
+function fld(id,label,val,type='text',extra=''){return '<div class="f"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="'+type+'" value="'+esc(val)+'" '+extra+'></div>'}
+function renderForm(){
+  const q=cur, p=$('#pane');
+  p.innerHTML='<div class="row" style="justify-content:space-between"><h2 style="margin:0">הצעה '+esc(qno(q))+'</h2><div class="row"><select id="st" class="ibtn" style="padding:0 10px" aria-label="סטטוס">'+STATUS.map((s,k)=>'<option value="'+k+'"'+(k==(q.st||0)?' selected':'')+'>'+s+'</option>').join('')+'</select><button class="btn alt" id="dup">שכפול</button><button class="btn alt" id="del">מחיקה</button></div></div>'+
+  '<h2>פרטי הלקוח</h2><div class="g2">'+fld('cn','שמות הלקוחות',q.cl.n)+fld('ca','כתובת',q.cl.addr)+fld('cp','טלפון',q.cl.ph,'tel')+fld('ce','מייל',q.cl.em,'email')+fld('rf','מעצב/ת מפנה (שם וטלפון)',q.ref)+fld('pj','שם הפרויקט',q.proj)+'</div>'+
+  '<div class="g2">'+fld('no','קוד הצעה (ריק = אוטומטי)',q.no,'text','placeholder="'+esc(qno({...q,no:''}))+'"')+fld('dt','תאריך',q.date,'date')+fld('vd','תוקף (ימים)',q.valid,'number','min="1"')+'</div>'+
+  '<h2>על מה ההצעה מבוססת</h2><p class="msg">סקיצות, תמונות, צילום של משהו שהלקוח כתב, תכניות של מעצבת: כל מה שההצעה נשענת עליו. הקבצים יופיעו ללקוח בראש ההצעה.</p><div id="files"></div><div class="row"><label class="btn alt" for="fup" style="cursor:pointer">+ העלאת קבצים (תמונות / PDF)</label><input id="fup" type="file" accept="image/*,application/pdf" multiple class="hide"><span class="msg" id="fmsg"></span></div>'+
+  '<div class="f" style="margin-top:10px"><label for="bs">מידות ומפרט שסוכמו (כשאין תכנית; שורה לכל פרט)</label><textarea id="bs" rows="4" placeholder="למשל: ספריה ברוחב 240 ס&quot;מ, גובה עד התקרה, עומק 35&#10;לפי הסקיצה המצורפת">'+esc(q.basis||'')+'</textarea></div>'+
+  '<h2>פריטים</h2>'+autoBox(q)+'<div id="items"></div><button class="btn alt" id="addi">+ הוספת פריט</button>'+
+  '<h2>מחיר ותשלומים</h2><div class="g2"><div class="f"><label for="vt">מע"מ</label><select id="vt"><option value="plus"'+(q.vat==='plus'?' selected':'')+'>המחירים לפני מע"מ (+ מע"מ)</option><option value="incl"'+(q.vat==='incl'?' selected':'')+'>המחירים כוללים מע"מ</option></select></div>'+fld('rt','אחוז מע"מ',q.rate,'number','step="0.5"')+fld('dy','ימי עסקים עד ההתקנה',q.days||'','number','min="1" placeholder="ריק = 60 (ברירת מחדל)"')+fld('hl','ידיות כלולות עד (₪ ליחידה)',q.hl,'number')+'</div>'+
+  '<div class="f"><label for="pl">חלוקת התשלומים</label><select id="pl"><option value="a"'+(planOf(q)==='a'?' selected':'')+'>10% / 50% / 40% (רגיל)</option><option value="b"'+(planOf(q)==='b'?' selected':'')+'>10% / 50% / 30% / 10% (התקנה בשני שלבים)</option><option value="c"'+(planOf(q)==='c'?' selected':'')+'>60% / 40% (עבודה קטנה, תכנון מהיר)</option></select></div>'+
+  '<label class="chk"><input type="checkbox" id="ms"'+(q.meas?' checked':'')+'><span>להוסיף את סעיף המדידות (חברת המדידות, תשלום ישיר).</span></label>'+
+  '<label class="chk"><input type="checkbox" id="fl"'+(q.full?' checked':'')+'><span>המחירים תקפים רק להזמנת כל העבודות.</span></label>'+
+  '<h2>אישור ותשלומים שהתקבלו</h2><div class="g2">'+fld('sgn','אושר ע"י (שם החותם)',q.sigN||'')+fld('sgd','תאריך האישור',q.sigD||'','date')+fld('inv','פרטי חשבונית (שם, ת.ז./ח.פ., פירוט)',q.inv||'')+'</div><div id="pays"></div><p class="msg">תשלומים שמסמנים כאן מתעדכנים אוטומטית בקישור של הלקוח. אחרי שינוי בפריטים או במחירים, לוחצים שוב "צור קישור ללקוח" (הקישור נשאר אותו קישור).</p>'+
+  '<div class="f"><label for="nt">הערות נוספות להצעה הזו (שורה לכל הערה)</label><textarea id="nt" rows="3">'+esc(q.notes)+'</textarea></div>'+
+  '<div class="sum"><span>סה"כ ללקוח <b id="tt"></b> <span id="tp" style="font-size:14px"></span></span><div class="row"><button class="btn alt" id="pv" style="color:var(--sand);border-color:var(--sand)">תצוגה כמו אצל הלקוח</button><button class="btn rust" id="mk">צור קישור ללקוח</button></div></div><div id="out"></div>';
+  drawItems(); drawFiles(); sumUp(); bindAuto();
+  $('#fup').addEventListener('change',e=>{upFiles([...e.target.files]); e.target.value=''});
+  const bind=(id,fn,ev='input')=>$('#'+id).addEventListener(ev,()=>{fn($('#'+id));changed()});
+  bind('cn',x=>q.cl.n=x.value);bind('ca',x=>q.cl.addr=x.value);bind('cp',x=>q.cl.ph=x.value);bind('ce',x=>q.cl.em=x.value);bind('rf',x=>q.ref=x.value);bind('pj',x=>q.proj=x.value);
+  bind('no',x=>q.no=x.value);bind('dt',x=>q.date=x.value);bind('vd',x=>q.valid=Number(x.value)||14);bind('vt',x=>q.vat=x.value,'change');bind('rt',x=>q.rate=Number(x.value)||0);
+  bind('dy',x=>q.days=x.value);bind('bs',x=>q.basis=x.value);bind('hl',x=>q.hl=Number(x.value)||0);bind('pl',x=>{q.plan=x.value;q.stg=false},'change');bind('ms',x=>q.meas=x.checked,'change');bind('fl',x=>q.full=x.checked,'change');bind('nt',x=>q.notes=x.value);bind('sgn',x=>q.sigN=x.value);bind('sgd',x=>q.sigD=x.value);bind('inv',x=>q.inv=x.value);
+  bind('st',x=>{q.st=Number(x.value);renderEditor()},'change');
+  $('#addi').onclick=()=>{q.items.push({c:'נג-'+(q.items.length+1),t:'',s:'ע"פ תכנית.',p:''});drawItems();changed()};
+  $('#dup').onclick=()=>{const c=JSON.parse(JSON.stringify(q));Object.assign(c,{id:'q'+Date.now().toString(36),no:'',date:iso(new Date()),st:0,cl:{n:'',addr:'',ph:'',em:''}});quotes.push(c);cur=c;persist(c);renderEditor()};
+  $('#del').onclick=()=>{const b=$('#del');if(b.dataset.sure){quotes=quotes.filter(x=>x.id!==q.id);API('/api/quotes/'+encodeURIComponent(q.id),{method:'DELETE'}).catch(()=>{});cur=null;renderEditor()}else{b.dataset.sure=1;b.textContent='ללחוץ שוב למחיקה';b.style.color='var(--acc)'}};
+  $('#pv').onclick=()=>{LIVE={appr:APPR[q.id]||null,rec:REC[q.id]||[]};renderClient(q,S,true)};
+  $('#mk').onclick=makeLink;
+}
+async function shrink(file){
+  if(!/^image\/(jpeg|png|webp)/.test(file.type)) return file;
+  try{const bm=await createImageBitmap(file), k=Math.min(1,1800/Math.max(bm.width,bm.height)); if(k===1&&file.size<1.5e6) return file;
+    const c=document.createElement('canvas'); c.width=Math.round(bm.width*k); c.height=Math.round(bm.height*k); c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.85));}catch(e){return file}
+}
+async function upFiles(fs){
+  const m=$('#fmsg');
+  const q=cur; q.files=q.files||[];
+  for(const [k,f] of fs.entries()){ m.textContent='מעלה '+(k+1)+' מתוך '+fs.length+'…';
+    try{const b=await shrink(f); const r=await API('/api/files',{method:'POST',headers:{'content-type':b.type||f.type||'application/octet-stream'},body:b}); q.files.push({id:r.id,n:f.name,t:r.type||f.type,c:''}); drawFiles(); changed()}
+    catch(e){m.textContent='הקובץ '+f.name+' לא עלה (אולי גדול מ־20MB).';return} }
+  m.textContent='';
+  if(q.aprod===undefined && fs.some(f=>/pdf/i.test(f.type||f.name))) q.aprod=true;
+  if(q.id===cur.id){ renderForm(); runAuto(); }
+}
+function drawFiles(){
+  const q=cur, box=$('#files'); if(!box) return; const f=q.files||[];
+  box.innerHTML=f.length?'<div class="gal" style="margin-bottom:10px">'+f.map((x,k)=>'<div class="gi">'+(/pdf/.test(x.t)?'<span style="aspect-ratio:4/3;display:grid;place-items:center;border-radius:10px;background:var(--rust);color:#fff;font:700 20px Rubik">PDF</span>':'<img src="/f/'+esc(x.id)+'" alt="">')+
+    '<input class="linkbox" style="direction:rtl;font-size:14px" data-fc="'+k+'" placeholder="כיתוב (למשל: סקיצה של הלקוח)" value="'+esc(x.c||'')+'"><button class="ibtn" data-fd="'+k+'">הסרה</button></div>').join('')+'</div>':'';
+  box.querySelectorAll('[data-fc]').forEach(i=>i.oninput=()=>{f[+i.dataset.fc].c=i.value;changed()});
+  box.querySelectorAll('[data-fd]').forEach(b=>b.onclick=()=>{f.splice(+b.dataset.fd,1); drawFiles(); changed()});
+}
+let XLSXp=null, PDFp=null, axFile=null;
+function addScript(src){return new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=src;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+function loadPDF(){ if(window.pdfjsLib&&window.pdfjsWorker) return Promise.resolve(window.pdfjsLib); if(PDFp) return PDFp;
+  const b='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  PDFp=addScript(b+'pdf.min.js').then(()=>addScript(b+'pdf.worker.min.js')).then(()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc=b+'pdf.worker.min.js';return window.pdfjsLib}).catch(e=>{PDFp=null;throw e}); return PDFp; }
+async function pdfImages(blob,maxPages,zoomBottom){
+  const lib=await loadPDF(), doc=await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise, out=[];
+  for(let i=1;i<=Math.min(doc.numPages,maxPages);i++){ const pg=await doc.getPage(i), v0=pg.getViewport({scale:1}), sc=2400/Math.max(v0.width,v0.height), v=pg.getViewport({scale:sc});
+    const c=document.createElement('canvas'); c.width=Math.round(v.width); c.height=Math.round(v.height); const cx=c.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,c.width,c.height);
+    await pg.render({canvasContext:cx,viewport:v}).promise; out.push(await new Promise(r=>c.toBlob(r,'image/png')));
+    if(zoomBottom && out.length<maxPages){ const v2=pg.getViewport({scale:sc*2}), h=Math.round(v2.height*0.4), c2=document.createElement('canvas'); c2.width=Math.round(v2.width); c2.height=h; const x2=c2.getContext('2d'); x2.fillStyle='#fff'; x2.fillRect(0,0,c2.width,h); x2.translate(0,-(v2.height-h));
+      await pg.render({canvasContext:x2,viewport:v2}).promise; out.push(await new Promise(r=>c2.toBlob(r,'image/png'))); } }
+  return out.filter(Boolean);
+}
+function loadXLSX(){ if(window.XLSX) return Promise.resolve(window.XLSX); if(XLSXp) return XLSXp;
+  XLSXp=new Promise((ok,no)=>{const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload=()=>ok(window.XLSX); sc.onerror=()=>{XLSXp=null;no(new Error('xlsx'))}; document.head.appendChild(sc)}); return XLSXp; }
+async function excelText(file){
+  if(/\.csv$/i.test(file.name)) return (await file.text()).slice(0,40000);
+  const X=await loadXLSX(), wb=X.read(await file.arrayBuffer(),{type:'array'});
+  return wb.SheetNames.map(n=>{const csv=X.utils.sheet_to_csv(wb.Sheets[n],{blankrows:false}).split('\n').filter(l=>l.replace(/,/g,'').trim()).join('\n'); return csv?'### גיליון: '+n+'\n'+csv:''}).filter(Boolean).join('\n\n').slice(0,40000);
+}
+function autoPrompt(q,xl){
+  const prod = q.aprod ? `חשוב: זו תכנית הורדה לייצור. בתחתית כל גיליון בתכנית כתוב המפרט המלא של הפריט (גוף, קנט, דפנות, חזיתות/דלתות, גימור, כיוון, צוקל, ברזל, מגירות, צירים, ידיות, מדפים, משטחים וכו'). לכל גיליון מצורפת גם תמונה מוגדלת של החלק התחתון שלו, כדי שאפשר יהיה לקרוא את הכיתוב.
+קח/י את המפרט משם, מכל גיליון, ואל תשמיט/י פרטים שכתובים בו. כל פריט/כותרת בתכנית = פריט בהצעה. תרגם/י את מה שכתוב לניסוח של תבל (כמו בדוגמאות), בלי להמציא דבר שלא כתוב. אם יש סתירה בין התכנית לטבלת התמחור – כתוב/י לפי התכנית והוסף/י שאלה.
+
+` : '';
+  return prod+`את/ה כותב/ת מפרט להצעת מחיר לנגרות עבור "תבל – סטודיו ובית מלאכה לעיצוב הבית".
+מצורפים: תמונות של סקיצה/תכנית (אם יש), וטבלת התמחור מאקסל (טקסט CSV למטה). מהם יש לכתוב את רשימת הפריטים והמפרט ללקוח.
+
+סגנון המפרט של תבל (דוגמה אמיתית):
+נג-1 – ספריה סלון:
+- ע"פ תכנית.
+- גוף ארון ומידוף סנדוויץ' מצופה פורמייקה פשתן/חלק/דמוי עץ (קב' 1, לבחירה).
+- 2 מגירות חיצוניות דומיסיל, יבואן מקביל.
+- צירים בלום.
+- חזיתות ודפנות MDF ירוק 1.9/2.2, חריטת CNC, צבע בתנור (לבחירה) מט משי.
+- ידיות חיצוניות.
+- משטח פורניר אלון מבוקע 1.9, לכה מט.
+- סוקל מברזל.
+
+עוד דוגמאות אמיתיות מהצעות של תבל (לכל סוג פריט מפרט משלו):
+נג-1 – ספריה סלון:
+- ע"פ תכנית.
+- גוף ארון ומידוף סנדוויץ' מצופה פורמייקה פשתן/חלק/דמוי עץ (קב' 1, לבחירה).
+- 2 מגירות חיצוניות דומיסיל, יבואן מקביל.
+- צירים בלום.
+- חזיתות ודפנות MDF ירוק 1.9/2.2, חריטת CNC, צבע בתנור (לבחירה) מט משי.
+- חזיתות עליונות בשילוב מילואת זכוכית סבתא.
+- סגירה באמצע (קדמית) MDF ירוק 1.9, צבע בתנור (לבחירה) מט משי, בחיתוך CNC.
+- ידיות חיצוניות.
+- באמצע (על המגירות) משטח פורניר אלון מבוקע 1.9, לכה מט.
+- סוקל מברזל/סנדוויץ'.
+
+נג-2 – פינת אוכל:
+- ע"פ תכנית.
+- בנישת קשת – מדף מונח מפורניר אלון מבוקע 1.9, לכה מט.
+- בחלק הצר משמאל – 5 מדפים תלויים, צד מעוגל (עד עומק 30), מפורניר אלון מבוקע 1.9, לכה מט.
+
+נג-3 – ארון חשמל:
+- ע"פ תכנית.
+- גוף ארון סנדוויץ' מצופה פורמייקה פשתן/חלק/דמוי עץ (קב' 1, לבחירה).
+- צירים בלום.
+- חזיתות חלקות MDF ירוק 1.9/2.2, צבע בתנור (לבחירה) מט משי.
+- ידיות חיצוניות.
+
+נג-5 – פינת ישיבה במטבח:
+- ע"פ תכנית.
+- גוף ארון ומידוף סנדוויץ' מצופה פורמייקה פשתן/חלק/דמוי עץ (קב' 1, לבחירה).
+- 2 מגירות חיצוניות דומיסיל, יבואן מקביל.
+- חזיתות ודפנות פורניר אלון מבוקע 1.9, לכה מט.
+- ידיות חיצוניות.
+- מזרון וגב מריפוד דוחה כתמים, עובי 5 (לבחירה מרחוק מתוך האפשרויות שנשלח).
+- סוקל מברזל/סנדוויץ'.
+
+נג-6 – חדר כביסה:
+- ע"פ תכנית.
+- גוף ארון ומידוף סנדוויץ' מצופה פורמייקה פשתן/חלק/דמוי עץ (קב' 1, לבחירה).
+- 2 מגירות חיצוניות דומיסיל, יבואן מקביל.
+- 2 מדפים נשלפים, בלום.
+- צירים בלום.
+- חזיתות, דפנות, יחידה פתוחה ומידוף מפורמייקה (קב' 1, לבחירה).
+- ידיות חיצוניות.
+- מתלה חיצוני מברזל 1.2, צבע שחור.
+- סוקל מברזל.
+
+מדרגות ומעקה – מפרט עם תתי־כותרות "מדרגות:" ו"מעקה:" בתוך הפריט (כשורות רגילות), ומידע על מהלכים בסוגריים בשורה הראשונה:
+- ע"פ תכנית (2 מהלכי מדרגות).
+- מדרגות:
+- קורת ברזל מרכזית 12*12.
+- בסיס שלח מברזל אלכסוני (ע"פ דוגמה).
+- שלחים מעץ אלון מלא 4 ס"מ, בציפוי לכה מט.
+- ללא רום.
+- מעקה:
+- מאחז יד מפרופיל שוכב 3*2, מצופה עץ אלון מלא 4 ס"מ, בציפוי לכה מט.
+- מוטות מילוי ברזל 1.2 שקועים בשלח העץ.
+
+עבודות ברזל (גדר, מעקה) שמתומחרות למטר רץ או ליחידה – בפורמט הזה, שורה לכל רכיב, ומתחתיה בסוגריים הפרופילים:
+- ע"פ תכנית.
+- גדר – 500 ₪ למטר רץ (לפי 17.5 מטר = 8,750 ₪). (עמודי ברזל 4*4, ברזל תחתון ועליון 2*4, ברזלים עומדים 2*2, מאחז יד ברזל קוטר 4)
+- תוספת מאחז יד לגדר קיימת – 100 ₪ למטר רץ (לפי 12 מטר = 1,200 ₪). (מאחז יד ברזל קוטר 4)
+- מעקה למדרגות – 400 ₪ ליחידה, עד מטר רץ (לפי 6 יחידות = 2,400 ₪). (עמודי ברזל 4*4, ברזל עליון 4*4, מאחז יד ברזל קוטר 4)
+בעבודות כאלה המחיר הכולל של הפריט (p) הוא סכום השורות. מחירי מטר/יחידה רק אם הם מופיעים בטבלה – לא להמציא.
+
+כללים:
+- פריט אחד לכל עבודה (ארון, ספריה, שידה וכו'), שם קצר וברור. בלי מספור, בלי מחיר בתוך המפרט.
+- המפרט כללי וברור, ברמה של הדוגמה, ולא פירוט של כל שורה באקסל. הוא מותאם לסוג הפריט: לארון, לספריה, לשידה ולמדרגות יש מפרטים שונים. כתוב/י רק את מה שרלוונטי לפריט הזה.
+- אסור שפריט יכיל רק "ע"פ תכנית." – אחרי השורה הזו חייב לבוא הפירוט המלא של מה שכתוב בתכנית ובטבלה: חומרים, עוביים, גימורים, פרזול, מגירות, צירים, ידיות, ברזל, תאורה וכו'.
+- השורה הראשונה: "ע"פ תכנית." אם יש תכנית, או "ע"פ סקיצה." אם יש רק סקיצה. מידה מרכזית שחשוב לציין (כמו עומק) – בסוגריים, למשל "ע"פ תכנית (עומק 50)."
+- שורות אופייניות: גוף, חזיתות ודפנות, יחידה פתוחה/מידוף, משטחים, מגירות (כמות + המותג שבטבלה), צירים, מוט תליה, ידיות, גימור (צבע בתנור / לכה / פורניר וסוג), ברזל (רגליים/סוקל/מתלה), תאורה, זכוכית. כל שורה מסתיימת בנקודה.
+
+דוגמה נוספת (ארון בגדים, בסגנון הכללי הנכון):
+- ע"פ תכנית (עומק 50).
+- גוף ארון ומידוף סנדוויץ' מצופה פורמייקה פשתן/חלק/דמוי עץ (קב' 1, לבחירה).
+- חזיתות ודפנות MDF ירוק 1.6 / 1.9 מצופה פורמייקה פשתן/חלק/דמוי עץ (קב' 1, לבחירה).
+- יחידה פתוחה מ MDF ירוק 1.6 / 1.9 מצופה פורמייקה פשתן/חלק/דמוי עץ (קב' 1, לבחירה).
+- צירים בלום.
+- מוט תליה.
+- ידיות חיצוניות.
+- אל תכתוב/י עלויות פנימיות שלא מעניינות את הלקוח: שכר עובד, וואהל, דלק, קנט, דבק, פחת, כמויות פלטות, מחירי יחידה.
+- אל תמציא/י. כתוב/י רק מה שמופיע בטבלה או בסקיצה. מה שלא ברור (מותג, גוון, עובי, כמות, אם משהו כלול) – הוסף/י כשאלה ב-questions, ולא לתוך המפרט.
+- מחיר: רק אם בטבלה יש בבירור מחיר מכירה סופי לפריט (לפני מע"מ). אחרת null. אל תחשב/י מחיר בעצמך.
+- basis: שורות קצרות של המידות והפרטים שרואים בסקיצה (למשל "ספריה ברוחב 240 ס"מ, גובה עד התקרה"). אם אין, רשימה ריקה.
+${q.items.some(i=>(i.t||'').trim())?'פריטים שכבר רשומים בהצעה (להיעזר בשמות): '+q.items.map(i=>i.t).filter(Boolean).join(', ')+'\n':''}
+החזר/י JSON בלבד, במבנה:
+{"items":[{"t":"שם הפריט","s":["שורה","שורה"],"p":null}],"basis":["..."],"questions":["..."]}
+
+טבלת התמחור:
+${xl||'(לא צורפה טבלה)'}`;
+}
+async function toJpegURL(blob,max){ const bm=await createImageBitmap(blob), k=Math.min(1,max/Math.max(bm.width,bm.height)); const c=document.createElement('canvas'); c.width=Math.round(bm.width*k); c.height=Math.round(bm.height*k); const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(bm,0,0,c.width,c.height); return c.toDataURL('image/jpeg',.85) }
+async function aiJson(prompt,imgs){
+  const images=[]; for(const b of imgs){ try{ images.push(await toJpegURL(b,1800)) }catch(e){} }
+  const r=await API('/api/ai',JSONB({prompt,images}));
+  let t=String(r.text||'').replace(/```json|```/g,''); const a=t.indexOf('{'), z=t.lastIndexOf('}'); if(a<0||z<a) throw new Error('לא התקבלה תשובה תקינה');
+  return JSON.parse(t.slice(a,z+1));
+}
+async function runAuto(){
+  const q=cur, m=$('#amsg'), btn=$('#arun'), f=$('#axl').files[0]||(axFile&&axFile.id===cur.id?axFile.f:null);
+  btn.disabled=true; m.textContent='קורא את הטבלה…';
+  try{
+    const xl=f?await excelText(f):'';
+    let imgs=[]; const lim={images:true};
+    if(lim&&lim.images){ for(const x of (q.files||[])){ if(imgs.length>=6) break; try{const b=await (await fetch('/f/'+x.id)).blob();
+        if(/pdf/.test(x.t)){ m.textContent='קורא את קובץ ה־PDF…'; imgs.push(...(await pdfImages(b,6-imgs.length,!!q.aprod))) } else imgs.push(b)}catch(e){} } }
+    if(!xl&&!imgs.length){m.textContent='צריך לצרף טבלת אקסל או להעלות סקיצה (תמונה) בחלק "על מה ההצעה מבוססת".';btn.disabled=false;return}
+    m.textContent='כותב את המפרט… (זה לוקח בערך דקה)';
+    const r=await aiJson(autoPrompt(q,xl),imgs);
+    const items=(r&&Array.isArray(r.items)?r.items:[]).filter(i=>i&&i.t);
+    if(!items.length){m.textContent='לא התקבל מפרט. נסי שוב, או בדקי שהטבלה והסקיצה נכונות.';btn.disabled=false;return}
+    let base={items:q.items,basis:q.basis}; if(q._undo){try{base=JSON.parse(q._undo)}catch(e){}} else q._undo=JSON.stringify(base);
+    q.basis=base.basis||'';
+    const keep=(base.items||[]).filter(i=>(i.t||'').trim()||Number(i.p));
+    const start=keep.length;
+    q.items=keep.concat(items.map((i,k)=>({c:'נג-'+(start+k+1),t:String(i.t),s:(Array.isArray(i.s)?i.s:String(i.s||'').split('\n')).map(String).join('\n'),p:(typeof i.p==='number'&&i.p>0)?String(Math.round(i.p)):''})));
+    const bs=Array.isArray(r.basis)?r.basis.map(String).filter(Boolean):[];
+    if(bs.length) q.basis=(q.basis?q.basis.replace(/\s*$/,'')+'\n':'')+bs.join('\n');
+    q.aq=Array.isArray(r.questions)?r.questions.map(String).filter(Boolean):[];
+    persist(q); renderForm(); const fi=document.querySelector('.it[data-k="'+start+'"]')||$('#autobox'); fi.scrollIntoView({behavior:'smooth',block:'start'}); const am=$('#amsg'); if(am) am.textContent='המפרט נכתב: '+items.length+' פריטים. אפשר לערוך כל שורה למטה.';
+  }catch(e){ m.textContent=e&&e.code==='rate_limited'?'יותר מדי בקשות כרגע. נסי שוב בעוד כמה דקות.':'משהו השתבש ('+(e&&e.message||'שגיאה')+'). נסי שוב.'; btn.disabled=false }
+}
+function autoBox(q){
+  return '<div class="it" id="autobox" style="border-color:var(--ol)"><b>מילוי מפרט אוטומטי</b><p class="msg" style="margin:4px 0 10px">מעלים את הסקיצה או התכנית (תמונה או PDF) ב"על מה ההצעה מבוססת", מצרפים כאן את טבלת התמחור, מעלים תכנית או סקיצה, או בוחרים את קובץ האקסל של התמחור, והמפרט המפורט נכתב מיד לתוך הפריטים. מה שלא ברור יופיע כשאלה. את הפריטים שנכתבו אפשר לערוך ישירות למטה, כמו כל פריט.</p>'+
+   '<label class="chk" style="margin:0 0 10px"><input type="checkbox" id="aprod"'+(q.aprod?' checked':'')+'><span>זו תכנית הורדה לייצור: לקחת את המפרט ממה שכתוב בתחתית התכנית (PDF)</span></label><div class="row"><label class="btn alt" for="axl" style="cursor:pointer">בחירת קובץ אקסל</label><input id="axl" type="file" accept=".xlsx,.xls,.csv" class="hide"><span class="msg" id="axn"></span><button class="btn rust" id="arun" type="button">'+(q._undo?'כתיבה מחדש':(q.aprod?'כתיבת המפרט מהתכנית':'כתיבת המפרט בלי אקסל'))+'</button>'+(q._undo?'<button class="btn alt" id="aundo" type="button">ביטול המילוי</button>':'')+'</div><p class="msg" id="amsg"></p>'+
+   ((q.aq&&q.aq.length)?'<div class="bank" style="margin-top:6px"><b>שאלות פתוחות לבדיקה</b><ul class="notes">'+q.aq.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><button class="ibtn" id="aqclr" type="button" style="padding:0 12px;margin-top:6px">סגירת השאלות</button></div>':'')+'</div>';
+}
+function bindAuto(){
+  const q=cur;
+  $('#axl').addEventListener('change',e=>{const f=e.target.files[0]; $('#axn').textContent=f?f.name:''; if(f){ axFile={id:cur.id,f}; runAuto() }});
+  $('#arun').onclick=runAuto;
+  $('#aprod').onchange=e=>{q.aprod=e.target.checked; persist(q); const b=$('#arun'); if(!q._undo) b.textContent=q.aprod?'כתיבת המפרט מהתכנית':'כתיבת המפרט בלי אקסל'};
+  if($('#aundo')) $('#aundo').onclick=()=>{try{const u=JSON.parse(q._undo);q.items=u.items;q.basis=u.basis}catch(e){} delete q._undo; q.aq=[]; persist(q); renderForm()};
+  if($('#aqclr')) $('#aqclr').onclick=()=>{q.aq=[];persist(q);renderForm()};
+}
+
+function drawItems(){
+  const q=cur, box=$('#items');
+  box.innerHTML=q.items.map((i,k)=>'<div class="it" data-k="'+k+'"><div class="ithd">'+fld('ic'+k,'קוד',i.c)+fld('it'+k,'שם הפריט',i.t,'text','placeholder="למשל ספריה סלון"')+fld('ip'+k,'מחיר (₪)',i.p,'number','inputmode="decimal"')+'</div>'+
+   '<div class="f"><label for="is'+k+'">מפרט (שורה לכל סעיף)</label><textarea id="is'+k+'" rows="5">'+esc(i.s)+'</textarea></div>'+
+   '<details><summary class="msg" style="cursor:pointer">הוספה מהירה של שורות נפוצות</summary><div class="presets">'+PRESETS.map((t,j)=>'<button type="button" data-p="'+j+'">'+esc(t.length>34?t.slice(0,32)+'…':t)+'</button>').join('')+'</div></details>'+
+   '<div class="row" style="margin-top:8px"><button class="ibtn" data-a="up" aria-label="למעלה">▲</button><button class="ibtn" data-a="dn" aria-label="למטה">▼</button><button class="ibtn" data-a="rm" style="padding:0 12px">הסרת פריט</button>'+(Number(i.p)?'':'<span class="warn">בלי מחיר יוצג "כלול"</span>')+'</div></div>').join('');
+  box.querySelectorAll('.it').forEach(el=>{const k=+el.dataset.k, i=q.items[k];
+    const on=(id,f)=>el.querySelector('#'+id+k).addEventListener('input',e=>{f(e.target.value);changed()});
+    on('ic',v=>i.c=v);on('it',v=>i.t=v);on('ip',v=>i.p=v);on('is',v=>i.s=v);
+    el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const t=el.querySelector('#is'+k);i.s=(t.value.trim()?t.value.replace(/\s*$/,'')+'\n':'')+PRESETS[b.dataset.p];t.value=i.s;changed()});
+    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;
+      if(a==='rm'){if(q.items.length>1)q.items.splice(k,1)} else {const j=a==='up'?k-1:k+1;if(j<0||j>=q.items.length)return;[q.items[k],q.items[j]]=[q.items[j],q.items[k]]}
+      drawItems();changed()});
+  });
+}
+function drawPays(){const q=cur, box=$('#pays'); if(!box) return; const T=totals(q); q.paid=q.paid||[];
+  box.innerHTML=T.pays.map((p,k)=>'<div class="it row" style="justify-content:space-between;padding:10px 14px;margin-bottom:8px"><label class="chk" style="margin:0"><input type="checkbox" data-pk="'+k+'"'+(p.d?' checked':'')+'><span><b>תשלום '+(k+1)+'</b> · '+p.pc+'% · '+nis(p.a)+'<br><span class="msg">'+esc(p.w)+'</span></span></label>'+(p.d?'<input type="date" class="ibtn" style="padding:0 8px" data-pd="'+k+'" value="'+esc(p.d)+'" aria-label="תאריך התשלום">':'')+'</div>').join('')+
+   '<p><b>שולם: '+nis(T.got)+' · נותר: '+nis(T.left)+'</b></p>'+approvalInfo(q);
+  box.querySelectorAll('[data-pk]').forEach(c=>c.onchange=()=>{const k=+c.dataset.pk; q.paid[k]=c.checked?iso(new Date()):''; if(c.checked&&!q.sigD) q.sigD=q.sigD||iso(new Date()); if(c.checked&&k===0&&(q.st||0)<3){q.st=3;renderEditorListOnly()} if(c.checked&&k===0&&$('#sgd')&&!$('#sgd').value) $('#sgd').value=q.sigD; changed()});
+  box.querySelectorAll('[data-pd]').forEach(c=>c.onchange=()=>{q.paid[+c.dataset.pd]=c.value;changed()});
+}
+function approvalInfo(q){
+  const A=APPR[q.id], rec=REC[q.id]||[]; let h='';
+  if(A) h+='<div class="bank" style="margin-top:8px"><b>✓ הלקוח אישר וחתם</b> · '+esc(fd(new Date(A.at)))+'<br>שם: '+esc(A.name||'')+(A.inv||A.invid?'<br>חשבונית על שם: '+esc(A.inv||'')+(A.invid?', ת.ז./ח.פ. '+esc(A.invid):''):'')+(A.desc?'<br>פירוט לחשבונית: '+esc(A.desc):'')+(A.sig&&/^data:image\/png;base64,/.test(A.sig)?'<br><img alt="חתימה" src="'+A.sig+'" style="max-width:240px;background:#fff;border-radius:6px;margin-top:6px">':'')+'</div>';
+  if(rec.length) h+='<div class="bank" style="margin-top:8px"><b>אישורי העברה שהלקוח העלה</b><ul class="notes">'+rec.map(r=>'<li>תשלום '+(Number(r.pay)+1)+' · '+esc(fd(new Date(r.at)))+' · <a href="/f/'+esc(r.file)+'" target="_blank" rel="noopener">פתיחת הקובץ</a></li>').join('')+'</ul><span class="msg">אחרי שבדקת שהכסף נכנס, סמני את התשלום כשולם.</span></div>';
+  return h;
+}
+function sumUp(){drawPays();const T=totals(cur);$('#tt').textContent=nis(T.tot);$('#tp').textContent='('+nis(T.pre)+' + מע"מ '+nis(T.vat)+')'}
+function changed(){sumUp();$('#out').innerHTML='';clearTimeout(saveT);saveT=setTimeout(()=>persist(cur),700)}
+async function makeLink(){
+  const q=cur, miss=[]; if(!q.cl.n.trim())miss.push('שם הלקוח'); if(!q.items.some(i=>Number(i.p)))miss.push('מחיר לפחות לפריט אחד'); if(!S.bank.trim())miss.push('פרטי בנק (בהגדרות)');
+  q.upd=iso(new Date()); await persist(q); let url='';
+  try{ const r=await API('/api/quotes/'+encodeURIComponent(q.id)+'/publish',{method:'POST'}); q.pid=r.pid; url=location.origin+'/q/'+r.pid; }catch(e){ $('#out').innerHTML='<p class="warn">לא הצלחתי ליצור קישור: '+esc(e.message)+'</p>'; return }
+  if((q.st||0)<1) q.st=1; persist(q);
+  const ph=String(q.cl.ph||'').replace(/\D/g,'').replace(/^0/,'972');
+  const T=totals(q), lastPaid=T.pays.map((p,k)=>p.d?k:-1).filter(k=>k>=0).pop();
+  const msg=lastPaid!=null?'שלום '+(q.cl.n||'')+', תודה! קיבלנו את תשלום '+(lastPaid+1)+' בסך '+nis(T.pays[lastPaid].a)+'. נותר לתשלום: '+nis(T.left)+'. בקישור אפשר לראות את כל התשלומים ששולמו ומה נשאר:\n'+url :
+   'שלום '+(q.cl.n||'')+', מצורפת הצעת המחיר והסכם העבודה מתבל'+(q.proj?' עבור '+q.proj:'')+'. אפשר לעבור על הכל ולאשר ישירות מהקישור:\n'+url;
+  $('#out').innerHTML='<div class="it" style="margin-top:14px">'+(miss.length?'<p class="warn">חסר: '+esc(miss.join(', '))+'</p>':'')+'<div class="f"><label for="lk">הקישור ללקוח</label><input id="lk" class="linkbox" readonly value="'+esc(url)+'"></div><div class="row"><button class="btn" id="cp">העתקת הקישור</button>'+(ph.length>=11?'<a class="btn rust" target="_blank" rel="noopener" href="https://wa.me/'+ph+'?text='+encodeURIComponent(msg)+'">שליחה ללקוח בוואטסאפ</a>':'<span class="msg">הוסיפי טלפון לקוח כדי לשלוח ישר בוואטסאפ</span>')+'</div><p class="msg" id="cpm"></p></div>';
+  $('#cp').onclick=()=>{navigator.clipboard.writeText(url).then(()=>$('#cpm').textContent='הקישור הועתק.',()=>{$('#lk').select();$('#cpm').textContent='סמני את הקישור והעתיקי ידנית.'})};
+  renderEditorListOnly();
+}
+function renderEditorListOnly(){const on=document.querySelector('.qi.on .st');if(on){on.className='st s'+(cur.st||0);on.textContent=STATUS[cur.st||0]}const sel=$('#st');if(sel)sel.value=cur.st||0}
+function renderCfg(){
+  const p=$('#pane');
+  p.innerHTML='<h2>הגדרות קבועות</h2><p class="msg">הפרטים האלה נכנסים לכל הצעה חדשה שתיצרי קישור עבורה.</p><div class="g2">'+fld('sb','שם העסק',S.biz)+fld('si','עוסק מורשה / ח.פ.',S.bizId)+fld('sw','וואטסאפ לאישורים (בפורמט 9725…)',S.wa,'tel')+fld('se','מייל',S.email,'email')+fld('sbt','ביט / פייבוקס (אם יש)',S.bit)+'</div>'+
+  '<div class="f"><label for="sk">פרטי חשבון בנק להעברה (שורה לכל פרט)</label><textarea id="sk" rows="4" placeholder="שם המוטב&#10;בנק, סניף&#10;מספר חשבון">'+esc(S.bank)+'</textarea></div>'+
+  '<div class="f"><label for="sc">אנשי קשר בתחתית ההצעה</label><textarea id="sc" rows="3">'+esc(S.contacts)+'</textarea></div><div class="row"><button class="btn" id="sv">שמירה</button><span class="msg" id="svm"></span></div>';
+  $('#sv').onclick=async()=>{S={biz:$('#sb').value,bizId:$('#si').value,wa:$('#sw').value,email:$('#se').value,bit:$('#sbt').value,bank:$('#sk').value,contacts:$('#sc').value};await saveCfg();$('#svm').textContent='נשמר.'};
+}
+
+/* ---------- start ---------- */
+function showLogin(setup){
+  const t=new URLSearchParams(location.search).get('t')||'';
+  const box=$('#none .paper');
+  box.innerHTML = (setup&&t) ? '<h2>יצירת סיסמה לעורך</h2><p>בחרי סיסמה לכניסה לעורך ההצעות. רק מי שיודע אותה יוכל לערוך.</p><form id="lf"><div class="f"><label for="pw1">סיסמה (לפחות 8 תווים)</label><input id="pw1" type="password" autocomplete="new-password"></div><div class="f"><label for="pw2">שוב את אותה סיסמה</label><input id="pw2" type="password" autocomplete="new-password"></div><button class="btn rust">שמירה וכניסה</button><p class="msg" id="lm"></p></form>'
+    : '<h2>כניסה לעורך ההצעות</h2><form id="lf"><div class="f"><label for="pw1">סיסמה</label><input id="pw1" type="password" autocomplete="current-password"></div><button class="btn rust">כניסה</button><p class="msg" id="lm"></p></form><p class="msg">לקוחות: כדי לצפות בהצעה פתחו את הקישור שקיבלתם מתבל.</p>';
+  show('none');
+  $('#lf').onsubmit=async e=>{ e.preventDefault(); const pw=$('#pw1').value, lm=$('#lm');
+    try{ if(setup&&t){ if(pw.length<8){lm.textContent='הסיסמה קצרה מדי.';return} if(pw!==$('#pw2').value){lm.textContent='הסיסמאות לא זהות.';return} await API('/api/setup',JSONB({t,pw})); history.replaceState(null,'','/') }
+      else await API('/api/login',JSONB({pw}));
+      start() }catch(err){ lm.textContent= /401|wrong|סיסמה/.test(err.message)?'הסיסמה שגויה.':'שגיאה: '+err.message } };
+}
+async function start(){
+  const m=location.pathname.match(/^\/q\/([A-Za-z0-9]+)/);
+  if(m){ try{ const d=await API('/api/pub/'+m[1]); PID=m[1]; LIVE=d; renderClient(d.q,{...DEF_SET,...d.s},false) }
+    catch(e){ $('#none .paper').innerHTML='<h2>ההצעה לא נמצאה</h2><p>ייתכן שהקישור לא שלם. כתבו לנו בוואטסאפ: אביה 050-6703337 · אליחי 054-3399879.</p>'; show('none') } return; }
+  let me={}; try{ me=await API('/api/me') }catch(e){}
+  if(!me.ok){ showLogin(!!me.setup); return }
+  db=true; await load(); renderEditor(); show('editor');
+}
+document.addEventListener('click',async e=>{ if(e.target&&e.target.id==='logout'){ e.preventDefault(); await API('/api/logout',{method:'POST'}).catch(()=>{}); location.href='/' } });
+start();
+}
+</script>
+</body>
+</html>
