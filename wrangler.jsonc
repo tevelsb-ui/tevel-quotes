@@ -1,0 +1,12 @@
+{
+  "name": "quotes",
+  "main": "src/index.js",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "rules": [{ "type": "Text", "globs": ["**/*.txt"], "fallthrough": true }],
+  "d1_databases": [{ "binding": "DB", "database_name": "tevel-quotes", "database_id": "eaa5824d-b9aa-4827-b467-915fd1ab4f52" }],
+  "kv_namespaces": [{ "binding": "FILES", "id": "bee0d36e4a5441f4b336f1b0b3aafa54" }],
+  "ai": { "binding": "AI" },
+  "observability": { "enabled": true }
+}
