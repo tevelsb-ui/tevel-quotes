@@ -1,0 +1,84 @@
+  '<div class="g2">'+fld('no','קוד הצעה (ריק = אוטומטי)',q.no,'text','placeholder="'+esc(qno({...q,no:''}))+'"')+fld('dt','תאריך',q.date,'date')+fld('vd','תוקף (ימים)',q.valid,'number','min="1"')+'</div>'+
+  '<h2>על מה ההצעה מבוססת</h2><p class="msg">סקיצות, תמונות, צילום של משהו שהלקוח כתב, תכניות של מעצבת: כל מה שההצעה נשענת עליו. הקבצים יופיעו ללקוח בראש ההצעה.</p><div id="files"></div><div class="row"><label class="btn alt" for="fup" style="cursor:pointer">+ העלאת קבצים (תמונות / PDF)</label><input id="fup" type="file" accept="image/*,application/pdf" multiple class="hide"><span class="msg" id="fmsg"></span></div>'+
+  '<div class="f" style="margin-top:10px"><label for="bs">מידות ומפרט שסוכמו (כשאין תכנית; שורה לכל פרט)</label><textarea id="bs" rows="4" placeholder="למשל: ספריה ברוחב 240 ס&quot;מ, גובה עד התקרה, עומק 35&#10;לפי הסקיצה המצורפת">'+esc(q.basis||'')+'</textarea></div>'+
+  '<h2>פריטים</h2>'+autoBox(q)+'<div id="items"></div><button class="btn alt" id="addi">+ הוספת פריט</button>'+
+  '<h2>מחיר ותשלומים</h2><div class="g2"><div class="f"><label for="vt">מע"מ</label><select id="vt"><option value="plus"'+(q.vat==='plus'?' selected':'')+'>המחירים לפני מע"מ (+ מע"מ)</option><option value="incl"'+(q.vat==='incl'?' selected':'')+'>המחירים כוללים מע"מ</option></select></div>'+fld('rt','אחוז מע"מ',q.rate,'number','step="0.5"')+fld('dy','ימי עסקים עד ההתקנה',q.days||'','number','min="1" placeholder="ריק = 60 (ברירת מחדל)"')+fld('hl','ידיות כלולות עד (₪ ליחידה)',q.hl,'number')+'</div>'+
+  '<div class="f"><label for="pl">חלוקת התשלומים</label><select id="pl"><option value="a"'+(planOf(q)==='a'?' selected':'')+'>10% / 50% / 40% (רגיל)</option><option value="b"'+(planOf(q)==='b'?' selected':'')+'>10% / 50% / 30% / 10% (התקנה בשני שלבים)</option><option value="c"'+(planOf(q)==='c'?' selected':'')+'>60% / 40% (עבודה קטנה, תכנון מהיר)</option></select></div>'+
+  '<label class="chk"><input type="checkbox" id="ms"'+(q.meas?' checked':'')+'><span>להוסיף את סעיף המדידות (חברת המדידות, תשלום ישיר).</span></label>'+
+  '<label class="chk"><input type="checkbox" id="fl"'+(q.full?' checked':'')+'><span>המחירים תקפים רק להזמנת כל העבודות.</span></label>'+
+  '<h2>אישור ותשלומים שהתקבלו</h2><div class="g2">'+fld('sgn','אושר ע"י (שם החותם)',q.sigN||'')+fld('sgd','תאריך האישור',q.sigD||'','date')+fld('inv','פרטי חשבונית (שם, ת.ז./ח.פ., פירוט)',q.inv||'')+'</div><div id="pays"></div><p class="msg">תשלומים שמסמנים כאן מתעדכנים אוטומטית בקישור של הלקוח. אחרי שינוי בפריטים או במחירים, לוחצים שוב "צור קישור ללקוח" (הקישור נשאר אותו קישור).</p>'+
+  '<div class="f"><label for="nt">הערות נוספות להצעה הזו (שורה לכל הערה)</label><textarea id="nt" rows="3">'+esc(q.notes)+'</textarea></div>'+
+  '<div class="sum"><span>סה"כ ללקוח <b id="tt"></b> <span id="tp" style="font-size:14px"></span></span><div class="row"><button class="btn alt" id="pv" style="color:var(--sand);border-color:var(--sand)">תצוגה כמו אצל הלקוח</button><button class="btn rust" id="mk">צור קישור ללקוח</button></div></div><div id="out"></div>';
+  drawItems(); drawFiles(); sumUp(); bindAuto();
+  $('#fup').addEventListener('change',e=>{upFiles([...e.target.files]); e.target.value=''});
+  const bind=(id,fn,ev='input')=>$('#'+id).addEventListener(ev,()=>{fn($('#'+id));changed()});
+  bind('cn',x=>q.cl.n=x.value);bind('ca',x=>q.cl.addr=x.value);bind('cp',x=>q.cl.ph=x.value);bind('ce',x=>q.cl.em=x.value);bind('rf',x=>q.ref=x.value);bind('pj',x=>q.proj=x.value);
+  bind('no',x=>q.no=x.value);bind('dt',x=>q.date=x.value);bind('vd',x=>q.valid=Number(x.value)||14);bind('vt',x=>q.vat=x.value,'change');bind('rt',x=>q.rate=Number(x.value)||0);
+  bind('dy',x=>q.days=x.value);bind('bs',x=>q.basis=x.value);bind('hl',x=>q.hl=Number(x.value)||0);bind('pl',x=>{q.plan=x.value;q.stg=false},'change');bind('ms',x=>q.meas=x.checked,'change');bind('fl',x=>q.full=x.checked,'change');bind('nt',x=>q.notes=x.value);bind('sgn',x=>q.sigN=x.value);bind('sgd',x=>q.sigD=x.value);bind('inv',x=>q.inv=x.value);
+  bind('st',x=>{q.st=Number(x.value);renderEditor()},'change');
+  $('#addi').onclick=()=>{q.items.push({c:'נג-'+(q.items.length+1),t:'',s:'ע"פ תכנית.',p:''});drawItems();changed()};
+  $('#dup').onclick=()=>{const c=JSON.parse(JSON.stringify(q));Object.assign(c,{id:'q'+Date.now().toString(36),no:'',date:iso(new Date()),st:0,cl:{n:'',addr:'',ph:'',em:''}});quotes.push(c);cur=c;persist(c);renderEditor()};
+  $('#del').onclick=()=>{const b=$('#del');if(b.dataset.sure){quotes=quotes.filter(x=>x.id!==q.id);API('/api/quotes/'+encodeURIComponent(q.id),{method:'DELETE'}).catch(()=>{});cur=null;renderEditor()}else{b.dataset.sure=1;b.textContent='ללחוץ שוב למחיקה';b.style.color='var(--acc)'}};
+  $('#pv').onclick=()=>{LIVE={appr:APPR[q.id]||null,rec:REC[q.id]||[]};renderClient(q,S,true)};
+  $('#mk').onclick=makeLink;
+}
+async function shrink(file){
+  if(!/^image\/(jpeg|png|webp)/.test(file.type)) return file;
+  try{const bm=await createImageBitmap(file), k=Math.min(1,1800/Math.max(bm.width,bm.height)); if(k===1&&file.size<1.5e6) return file;
+    const c=document.createElement('canvas'); c.width=Math.round(bm.width*k); c.height=Math.round(bm.height*k); c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.85));}catch(e){return file}
+}
+async function upFiles(fs){
+  const m=$('#fmsg');
+  const q=cur; q.files=q.files||[];
+  for(const [k,f] of fs.entries()){ m.textContent='מעלה '+(k+1)+' מתוך '+fs.length+'…';
+    try{const b=await shrink(f); const r=await API('/api/files',{method:'POST',headers:{'content-type':b.type||f.type||'application/octet-stream'},body:b}); q.files.push({id:r.id,n:f.name,t:r.type||f.type,c:''}); drawFiles(); changed()}
+    catch(e){m.textContent='הקובץ '+f.name+' לא עלה (אולי גדול מ־20MB).';return} }
+  m.textContent='';
+  if(q.aprod===undefined && fs.some(f=>/pdf/i.test(f.type||f.name))) q.aprod=true;
+  if(q.id===cur.id){ renderForm(); runAuto(); }
+}
+function drawFiles(){
+  const q=cur, box=$('#files'); if(!box) return; const f=q.files||[];
+  box.innerHTML=f.length?'<div class="gal" style="margin-bottom:10px">'+f.map((x,k)=>'<div class="gi">'+(/pdf/.test(x.t)?'<span style="aspect-ratio:4/3;display:grid;place-items:center;border-radius:10px;background:var(--rust);color:#fff;font:700 20px Rubik">PDF</span>':'<img src="/f/'+esc(x.id)+'" alt="">')+
+    '<input class="linkbox" style="direction:rtl;font-size:14px" data-fc="'+k+'" placeholder="כיתוב (למשל: סקיצה של הלקוח)" value="'+esc(x.c||'')+'"><button class="ibtn" data-fd="'+k+'">הסרה</button></div>').join('')+'</div>':'';
+  box.querySelectorAll('[data-fc]').forEach(i=>i.oninput=()=>{f[+i.dataset.fc].c=i.value;changed()});
+  box.querySelectorAll('[data-fd]').forEach(b=>b.onclick=()=>{f.splice(+b.dataset.fd,1); drawFiles(); changed()});
+}
+let XLSXp=null, PDFp=null, axFile=null;
+function addScript(src){return new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=src;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+function loadPDF(){ if(window.pdfjsLib&&window.pdfjsWorker) return Promise.resolve(window.pdfjsLib); if(PDFp) return PDFp;
+  const b='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  PDFp=addScript(b+'pdf.min.js').then(()=>addScript(b+'pdf.worker.min.js')).then(()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc=b+'pdf.worker.min.js';return window.pdfjsLib}).catch(e=>{PDFp=null;throw e}); return PDFp; }
+async function pdfImages(blob,maxPages,zoomBottom){
+  const lib=await loadPDF(), doc=await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise, out=[];
+  for(let i=1;i<=Math.min(doc.numPages,maxPages);i++){ const pg=await doc.getPage(i), v0=pg.getViewport({scale:1}), sc=2400/Math.max(v0.width,v0.height), v=pg.getViewport({scale:sc});
+    const c=document.createElement('canvas'); c.width=Math.round(v.width); c.height=Math.round(v.height); const cx=c.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,c.width,c.height);
+    await pg.render({canvasContext:cx,viewport:v}).promise; out.push(await new Promise(r=>c.toBlob(r,'image/png')));
+    if(zoomBottom && out.length<maxPages){ const v2=pg.getViewport({scale:sc*2}), h=Math.round(v2.height*0.4), c2=document.createElement('canvas'); c2.width=Math.round(v2.width); c2.height=h; const x2=c2.getContext('2d'); x2.fillStyle='#fff'; x2.fillRect(0,0,c2.width,h); x2.translate(0,-(v2.height-h));
+      await pg.render({canvasContext:x2,viewport:v2}).promise; out.push(await new Promise(r=>c2.toBlob(r,'image/png'))); } }
+  return out.filter(Boolean);
+}
+function loadXLSX(){ if(window.XLSX) return Promise.resolve(window.XLSX); if(XLSXp) return XLSXp;
+  XLSXp=new Promise((ok,no)=>{const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload=()=>ok(window.XLSX); sc.onerror=()=>{XLSXp=null;no(new Error('xlsx'))}; document.head.appendChild(sc)}); return XLSXp; }
+async function excelText(file){
+  if(/\.csv$/i.test(file.name)) return (await file.text()).slice(0,40000);
+  const X=await loadXLSX(), wb=X.read(await file.arrayBuffer(),{type:'array'});
+  return wb.SheetNames.map(n=>{const csv=X.utils.sheet_to_csv(wb.Sheets[n],{blankrows:false}).split('\n').filter(l=>l.replace(/,/g,'').trim()).join('\n'); return csv?'### גיליון: '+n+'\n'+csv:''}).filter(Boolean).join('\n\n').slice(0,40000);
+}
+function autoPrompt(q,xl){
+  const prod = q.aprod ? `חשוב: זו תכנית הורדה לייצור. בתחתית כל גיליון בתכנית כתוב המפרט המלא של הפריט (גוף, קנט, דפנות, חזיתות/דלתות, גימור, כיוון, צוקל, ברזל, מגירות, צירים, ידיות, מדפים, משטחים וכו'). לכל גיליון מצורפת גם תמונה מוגדלת של החלק התחתון שלו, כדי שאפשר יהיה לקרוא את הכיתוב.
+קח/י את המפרט משם, מכל גיליון, ואל תשמיט/י פרטים שכתובים בו. כל פריט/כותרת בתכנית = פריט בהצעה. תרגם/י את מה שכתוב לניסוח של תבל (כמו בדוגמאות), בלי להמציא דבר שלא כתוב. אם יש סתירה בין התכנית לטבלת התמחור – כתוב/י לפי התכנית והוסף/י שאלה.
+
+` : '';
+  return prod+`את/ה כותב/ת מפרט להצעת מחיר לנגרות עבור "תבל – סטודיו ובית מלאכה לעיצוב הבית".
+מצורפים: תמונות של סקיצה/תכנית (אם יש), וטבלת התמחור מאקסל (טקסט CSV למטה). מהם יש לכתוב את רשימת הפריטים והמפרט ללקוח.
+
+סגנון המפרט של תבל (דוגמה אמיתית):
+נג-1 – ספריה סלון:
+- ע"פ תכנית.
+- גוף ארון ומידוף סנדוויץ' מצופה פורמייקה פשתן/חלק/דמוי עץ (קב' 1, לבחירה).
+- 2 מגירות חיצוניות דומיסיל, יבואן מקביל.
+- צירים בלום.
+- חזיתות ודפנות MDF ירוק 1.9/2.2, חריטת CNC, צבע בתנור (לבחירה) מט משי.
+- ידיות חיצוניות.
