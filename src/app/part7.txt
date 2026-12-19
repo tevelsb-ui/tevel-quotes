@@ -1,0 +1,84 @@
+   '<label class="chk" style="margin:0 0 10px"><input type="checkbox" id="aprod"'+(q.aprod?' checked':'')+'><span>זו תכנית הורדה לייצור: לקחת את המפרט ממה שכתוב בתחתית התכנית (PDF)</span></label><div class="row"><label class="btn alt" for="axl" style="cursor:pointer">בחירת קובץ אקסל</label><input id="axl" type="file" accept=".xlsx,.xls,.csv" class="hide"><span class="msg" id="axn"></span><button class="btn rust" id="arun" type="button">'+(q._undo?'כתיבה מחדש':(q.aprod?'כתיבת המפרט מהתכנית':'כתיבת המפרט בלי אקסל'))+'</button>'+(q._undo?'<button class="btn alt" id="aundo" type="button">ביטול המילוי</button>':'')+'</div><p class="msg" id="amsg"></p>'+
+   ((q.aq&&q.aq.length)?'<div class="bank" style="margin-top:6px"><b>שאלות פתוחות לבדיקה</b><ul class="notes">'+q.aq.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><button class="ibtn" id="aqclr" type="button" style="padding:0 12px;margin-top:6px">סגירת השאלות</button></div>':'')+'</div>';
+}
+function bindAuto(){
+  const q=cur;
+  $('#axl').addEventListener('change',e=>{const f=e.target.files[0]; $('#axn').textContent=f?f.name:''; if(f){ axFile={id:cur.id,f}; runAuto() }});
+  $('#arun').onclick=runAuto;
+  $('#aprod').onchange=e=>{q.aprod=e.target.checked; persist(q); const b=$('#arun'); if(!q._undo) b.textContent=q.aprod?'כתיבת המפרט מהתכנית':'כתיבת המפרט בלי אקסל'};
+  if($('#aundo')) $('#aundo').onclick=()=>{try{const u=JSON.parse(q._undo);q.items=u.items;q.basis=u.basis}catch(e){} delete q._undo; q.aq=[]; persist(q); renderForm()};
+  if($('#aqclr')) $('#aqclr').onclick=()=>{q.aq=[];persist(q);renderForm()};
+}
+
+function drawItems(){
+  const q=cur, box=$('#items');
+  box.innerHTML=q.items.map((i,k)=>'<div class="it" data-k="'+k+'"><div class="ithd">'+fld('ic'+k,'קוד',i.c)+fld('it'+k,'שם הפריט',i.t,'text','placeholder="למשל ספריה סלון"')+fld('ip'+k,'מחיר (₪)',i.p,'number','inputmode="decimal"')+'</div>'+
+   '<div class="f"><label for="is'+k+'">מפרט (שורה לכל סעיף)</label><textarea id="is'+k+'" rows="5">'+esc(i.s)+'</textarea></div>'+
+   '<details><summary class="msg" style="cursor:pointer">הוספה מהירה של שורות נפוצות</summary><div class="presets">'+PRESETS.map((t,j)=>'<button type="button" data-p="'+j+'">'+esc(t.length>34?t.slice(0,32)+'…':t)+'</button>').join('')+'</div></details>'+
+   '<div class="row" style="margin-top:8px"><button class="ibtn" data-a="up" aria-label="למעלה">▲</button><button class="ibtn" data-a="dn" aria-label="למטה">▼</button><button class="ibtn" data-a="rm" style="padding:0 12px">הסרת פריט</button>'+(Number(i.p)?'':'<span class="warn">בלי מחיר יוצג "כלול"</span>')+'</div></div>').join('');
+  box.querySelectorAll('.it').forEach(el=>{const k=+el.dataset.k, i=q.items[k];
+    const on=(id,f)=>el.querySelector('#'+id+k).addEventListener('input',e=>{f(e.target.value);changed()});
+    on('ic',v=>i.c=v);on('it',v=>i.t=v);on('ip',v=>i.p=v);on('is',v=>i.s=v);
+    el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const t=el.querySelector('#is'+k);i.s=(t.value.trim()?t.value.replace(/\s*$/,'')+'\n':'')+PRESETS[b.dataset.p];t.value=i.s;changed()});
+    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;
+      if(a==='rm'){if(q.items.length>1)q.items.splice(k,1)} else {const j=a==='up'?k-1:k+1;if(j<0||j>=q.items.length)return;[q.items[k],q.items[j]]=[q.items[j],q.items[k]]}
+      drawItems();changed()});
+  });
+}
+function drawPays(){const q=cur, box=$('#pays'); if(!box) return; const T=totals(q); q.paid=q.paid||[];
+  box.innerHTML=T.pays.map((p,k)=>'<div class="it row" style="justify-content:space-between;padding:10px 14px;margin-bottom:8px"><label class="chk" style="margin:0"><input type="checkbox" data-pk="'+k+'"'+(p.d?' checked':'')+'><span><b>תשלום '+(k+1)+'</b> · '+p.pc+'% · '+nis(p.a)+'<br><span class="msg">'+esc(p.w)+'</span></span></label>'+(p.d?'<input type="date" class="ibtn" style="padding:0 8px" data-pd="'+k+'" value="'+esc(p.d)+'" aria-label="תאריך התשלום">':'')+'</div>').join('')+
+   '<p><b>שולם: '+nis(T.got)+' · נותר: '+nis(T.left)+'</b></p>'+approvalInfo(q);
+  box.querySelectorAll('[data-pk]').forEach(c=>c.onchange=()=>{const k=+c.dataset.pk; q.paid[k]=c.checked?iso(new Date()):''; if(c.checked&&!q.sigD) q.sigD=q.sigD||iso(new Date()); if(c.checked&&k===0&&(q.st||0)<3){q.st=3;renderEditorListOnly()} if(c.checked&&k===0&&$('#sgd')&&!$('#sgd').value) $('#sgd').value=q.sigD; changed()});
+  box.querySelectorAll('[data-pd]').forEach(c=>c.onchange=()=>{q.paid[+c.dataset.pd]=c.value;changed()});
+}
+function approvalInfo(q){
+  const A=APPR[q.id], rec=REC[q.id]||[]; let h='';
+  if(A) h+='<div class="bank" style="margin-top:8px"><b>✓ הלקוח אישר וחתם</b> · '+esc(fd(new Date(A.at)))+'<br>שם: '+esc(A.name||'')+(A.inv||A.invid?'<br>חשבונית על שם: '+esc(A.inv||'')+(A.invid?', ת.ז./ח.פ. '+esc(A.invid):''):'')+(A.desc?'<br>פירוט לחשבונית: '+esc(A.desc):'')+(A.sig&&/^data:image\/png;base64,/.test(A.sig)?'<br><img alt="חתימה" src="'+A.sig+'" style="max-width:240px;background:#fff;border-radius:6px;margin-top:6px">':'')+'</div>';
+  if(rec.length) h+='<div class="bank" style="margin-top:8px"><b>אישורי העברה שהלקוח העלה</b><ul class="notes">'+rec.map(r=>'<li>תשלום '+(Number(r.pay)+1)+' · '+esc(fd(new Date(r.at)))+' · <a href="/f/'+esc(r.file)+'" target="_blank" rel="noopener">פתיחת הקובץ</a></li>').join('')+'</ul><span class="msg">אחרי שבדקת שהכסף נכנס, סמני את התשלום כשולם.</span></div>';
+  return h;
+}
+function sumUp(){drawPays();const T=totals(cur);$('#tt').textContent=nis(T.tot);$('#tp').textContent='('+nis(T.pre)+' + מע"מ '+nis(T.vat)+')'}
+function changed(){sumUp();$('#out').innerHTML='';clearTimeout(saveT);saveT=setTimeout(()=>persist(cur),700)}
+async function makeLink(){
+  const q=cur, miss=[]; if(!q.cl.n.trim())miss.push('שם הלקוח'); if(!q.items.some(i=>Number(i.p)))miss.push('מחיר לפחות לפריט אחד'); if(!S.bank.trim())miss.push('פרטי בנק (בהגדרות)');
+  q.upd=iso(new Date()); await persist(q); let url='';
+  try{ const r=await API('/api/quotes/'+encodeURIComponent(q.id)+'/publish',{method:'POST'}); q.pid=r.pid; url=location.origin+'/q/'+r.pid; }catch(e){ $('#out').innerHTML='<p class="warn">לא הצלחתי ליצור קישור: '+esc(e.message)+'</p>'; return }
+  if((q.st||0)<1) q.st=1; persist(q);
+  const ph=String(q.cl.ph||'').replace(/\D/g,'').replace(/^0/,'972');
+  const T=totals(q), lastPaid=T.pays.map((p,k)=>p.d?k:-1).filter(k=>k>=0).pop();
+  const msg=lastPaid!=null?'שלום '+(q.cl.n||'')+', תודה! קיבלנו את תשלום '+(lastPaid+1)+' בסך '+nis(T.pays[lastPaid].a)+'. נותר לתשלום: '+nis(T.left)+'. בקישור אפשר לראות את כל התשלומים ששולמו ומה נשאר:\n'+url :
+   'שלום '+(q.cl.n||'')+', מצורפת הצעת המחיר והסכם העבודה מתבל'+(q.proj?' עבור '+q.proj:'')+'. אפשר לעבור על הכל ולאשר ישירות מהקישור:\n'+url;
+  $('#out').innerHTML='<div class="it" style="margin-top:14px">'+(miss.length?'<p class="warn">חסר: '+esc(miss.join(', '))+'</p>':'')+'<div class="f"><label for="lk">הקישור ללקוח</label><input id="lk" class="linkbox" readonly value="'+esc(url)+'"></div><div class="row"><button class="btn" id="cp">העתקת הקישור</button>'+(ph.length>=11?'<a class="btn rust" target="_blank" rel="noopener" href="https://wa.me/'+ph+'?text='+encodeURIComponent(msg)+'">שליחה ללקוח בוואטסאפ</a>':'<span class="msg">הוסיפי טלפון לקוח כדי לשלוח ישר בוואטסאפ</span>')+'</div><p class="msg" id="cpm"></p></div>';
+  $('#cp').onclick=()=>{navigator.clipboard.writeText(url).then(()=>$('#cpm').textContent='הקישור הועתק.',()=>{$('#lk').select();$('#cpm').textContent='סמני את הקישור והעתיקי ידנית.'})};
+  renderEditorListOnly();
+}
+function renderEditorListOnly(){const on=document.querySelector('.qi.on .st');if(on){on.className='st s'+(cur.st||0);on.textContent=STATUS[cur.st||0]}const sel=$('#st');if(sel)sel.value=cur.st||0}
+function renderCfg(){
+  const p=$('#pane');
+  p.innerHTML='<h2>הגדרות קבועות</h2><p class="msg">הפרטים האלה נכנסים לכל הצעה חדשה שתיצרי קישור עבורה.</p><div class="g2">'+fld('sb','שם העסק',S.biz)+fld('si','עוסק מורשה / ח.פ.',S.bizId)+fld('sw','וואטסאפ לאישורים (בפורמט 9725…)',S.wa,'tel')+fld('se','מייל',S.email,'email')+fld('sbt','ביט / פייבוקס (אם יש)',S.bit)+'</div>'+
+  '<div class="f"><label for="sk">פרטי חשבון בנק להעברה (שורה לכל פרט)</label><textarea id="sk" rows="4" placeholder="שם המוטב&#10;בנק, סניף&#10;מספר חשבון">'+esc(S.bank)+'</textarea></div>'+
+  '<div class="f"><label for="sc">אנשי קשר בתחתית ההצעה</label><textarea id="sc" rows="3">'+esc(S.contacts)+'</textarea></div><div class="row"><button class="btn" id="sv">שמירה</button><span class="msg" id="svm"></span></div>';
+  $('#sv').onclick=async()=>{S={biz:$('#sb').value,bizId:$('#si').value,wa:$('#sw').value,email:$('#se').value,bit:$('#sbt').value,bank:$('#sk').value,contacts:$('#sc').value};await saveCfg();$('#svm').textContent='נשמר.'};
+}
+
+/* ---------- start ---------- */
+function showLogin(setup){
+  const t=new URLSearchParams(location.search).get('t')||'';
+  const box=$('#none .paper');
+  box.innerHTML = (setup&&t) ? '<h2>יצירת סיסמה לעורך</h2><p>בחרי סיסמה לכניסה לעורך ההצעות. רק מי שיודע אותה יוכל לערוך.</p><form id="lf"><div class="f"><label for="pw1">סיסמה (לפחות 8 תווים)</label><input id="pw1" type="password" autocomplete="new-password"></div><div class="f"><label for="pw2">שוב את אותה סיסמה</label><input id="pw2" type="password" autocomplete="new-password"></div><button class="btn rust">שמירה וכניסה</button><p class="msg" id="lm"></p></form>'
+    : '<h2>כניסה לעורך ההצעות</h2><form id="lf"><div class="f"><label for="pw1">סיסמה</label><input id="pw1" type="password" autocomplete="current-password"></div><button class="btn rust">כניסה</button><p class="msg" id="lm"></p></form><p class="msg">לקוחות: כדי לצפות בהצעה פתחו את הקישור שקיבלתם מתבל.</p>';
+  show('none');
+  $('#lf').onsubmit=async e=>{ e.preventDefault(); const pw=$('#pw1').value, lm=$('#lm');
+    try{ if(setup&&t){ if(pw.length<8){lm.textContent='הסיסמה קצרה מדי.';return} if(pw!==$('#pw2').value){lm.textContent='הסיסמאות לא זהות.';return} await API('/api/setup',JSONB({t,pw})); history.replaceState(null,'','/') }
+      else await API('/api/login',JSONB({pw}));
+      start() }catch(err){ lm.textContent= /401|wrong|סיסמה/.test(err.message)?'הסיסמה שגויה.':'שגיאה: '+err.message } };
+}
+async function start(){
+  const m=location.pathname.match(/^\/q\/([A-Za-z0-9]+)/);
+  if(m){ try{ const d=await API('/api/pub/'+m[1]); PID=m[1]; LIVE=d; renderClient(d.q,{...DEF_SET,...d.s},false) }
+    catch(e){ $('#none .paper').innerHTML='<h2>ההצעה לא נמצאה</h2><p>ייתכן שהקישור לא שלם. כתבו לנו בוואטסאפ: אביה 050-6703337 · אליחי 054-3399879.</p>'; show('none') } return; }
+  let me={}; try{ me=await API('/api/me') }catch(e){}
+  if(!me.ok){ showLogin(!!me.setup); return }
+  db=true; await load(); renderEditor(); show('editor'); ensureThumb();
+}
+async function ensureThumb(){
