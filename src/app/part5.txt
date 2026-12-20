@@ -1,4 +1,4 @@
-  '<div class="g2">'+fld('no','קוד הצעה (ריק = אוטומטי)',q.no,'text','placeholder="'+esc(qno({...q,no:''}))+'"')+fld('dt','תאריך',q.date,'date')+fld('vd','תוקף (ימים)',q.valid,'number','min="1"')+'</div>'+
+  '<div class="g2">'+fld('no','קוד הצעה',q.no,'text')+fld('dt','תאריך',q.date,'date')+fld('vd','תוקף (ימים)',q.valid,'number','min="1"')+'</div>'+
   '<h2>על מה ההצעה מבוססת</h2><p class="msg">סקיצות, תמונות, צילום של משהו שהלקוח כתב, תכניות של מעצבת: כל מה שההצעה נשענת עליו. הקבצים יופיעו ללקוח בראש ההצעה.</p><div id="files"></div><div class="row"><label class="btn alt" for="fup" style="cursor:pointer">+ העלאת קבצים (תמונות / PDF)</label><input id="fup" type="file" accept="image/*,application/pdf" multiple class="hide"><span class="msg" id="fmsg"></span></div>'+
   '<div class="f" style="margin-top:10px"><label for="bs">מידות ומפרט שסוכמו (כשאין תכנית; שורה לכל פרט)</label><textarea id="bs" rows="4" placeholder="למשל: ספריה ברוחב 240 ס&quot;מ, גובה עד התקרה, עומק 35&#10;לפי הסקיצה המצורפת">'+esc(q.basis||'')+'</textarea></div>'+
   '<h2>פריטים</h2>'+autoBox(q)+'<div id="items"></div><button class="btn alt" id="addi">+ הוספת פריט</button>'+
@@ -18,7 +18,7 @@
   bind('dy',x=>q.days=x.value);bind('bs',x=>q.basis=x.value);bind('hl',x=>q.hl=Number(x.value)||0);bind('pl',x=>{q.plan=x.value;q.stg=false},'change');bind('ms',x=>q.meas=x.checked,'change');bind('dl',x=>{q.noDel=!x.checked; if($('#pl')) $('#pl').value=planOf(q)},'change');bind('fl',x=>q.full=x.checked,'change');bind('nt',x=>q.notes=x.value);bind('sgn',x=>q.sigN=x.value);bind('sgd',x=>q.sigD=x.value);bind('inv',x=>q.inv=x.value);
   bind('st',x=>{q.st=Number(x.value);renderEditor()},'change');
   $('#addi').onclick=()=>{q.items.push({c:'נג-'+(q.items.length+1),t:'',s:'ע"פ תכנית.',p:''});drawItems();changed()};
-  $('#dup').onclick=()=>{const c=JSON.parse(JSON.stringify(q));Object.assign(c,{id:'q'+Date.now().toString(36),no:'',date:iso(new Date()),st:0,cl:{n:'',addr:'',ph:'',em:''}});quotes.push(c);cur=c;persist(c);renderEditor()};
+  $('#dup').onclick=()=>{const c=JSON.parse(JSON.stringify(q));Object.assign(c,{id:'q'+Date.now().toString(36),no:'',date:iso(new Date()),st:0,cl:{n:'',addr:'',ph:'',em:''}});assignNo(c);quotes.push(c);cur=c;persist(c);renderEditor()};
   $('#del').onclick=()=>{const b=$('#del');if(b.dataset.sure){quotes=quotes.filter(x=>x.id!==q.id);API('/api/quotes/'+encodeURIComponent(q.id),{method:'DELETE'}).catch(()=>{});cur=null;renderEditor()}else{b.dataset.sure=1;b.textContent='ללחוץ שוב למחיקה';b.style.color='var(--acc)'}};
   $('#pv').onclick=()=>{LIVE={appr:APPR[q.id]||null,rec:REC[q.id]||[]};renderClient(q,S,true)};
   $('#mk').onclick=makeLink;
