@@ -7,6 +7,7 @@ function totals(q){
   const pl = planOf(q), st = pl==='b' ? [[10,'עם אישור הצעת המחיר וחתימה על ההסכם'],[50,'עם אישור תכנית ההורדה לייצור'],[30,'לאחר התקנה ראשונה'],[10,'בסיום ההתקנה']]
     : pl==='c' ? [[60,'עם אישור הצעת המחיר ותכנית ההורדה לייצור וחתימה על ההסכם'],[40,'לאחר ההתקנה']]
     : [[10,'עם אישור הצעת המחיר וחתימה על ההסכם'],[50,'עם אישור תכנית ההורדה לייצור'],[40,'לאחר ההתקנה']];
+  if(q.noDel) st[st.length-1]=[st[st.length-1][0],'עם סיום העבודה, כשהעבודה מוכנה, לפני האיסוף'];
   let used=0; const pays = st.map(([pc,w],k)=>{const a = k===st.length-1 ? Math.round(tot)-used : Math.round(tot*pc/100); used+=a; return {pc,w,a,d:((q.paid||[])[k])||''}});
   const got=pays.filter(p=>p.d).reduce((x,p)=>x+p.a,0);
   return {pre,vat,tot,pays,got,left:Math.round(tot)-got,next:pays.findIndex(p=>!p.d)};
@@ -23,7 +24,7 @@ function notesOf(q){
   if(q.meas) n.unshift('המחיר אינו כולל מדידה. המדידה נעשית ע"י חברת מדידות מקצועית, והתשלום מולה ישירות לאחר סגירת העבודה (295 ₪ + מע"מ לחדר הראשון, 185 ₪ + מע"מ לכל חדר נוסף).');
   return n.concat(lines(q.notes));
 }
-function planOf(q){ return q.plan || (q.stg ? 'b' : 'a'); }
+function planOf(q){ const p = q.plan || (q.stg ? 'b' : 'a'); return q.noDel && p==='b' ? 'a' : p; }
 function daysText(q){ const n=parseInt(q.days,10); return n>0 ? 'עד '+n+' ימי עסקים (לא כולל שישי, שבת, ערבי חג וחגים)' : 'עד 60 ימי עסקים (לא כולל שבתות, ערבי חג וחגים)'; }
 function agreement(q,S,T){
   const until = fd(new Date(pd(q.date).getTime()+(q.valid||14)*864e5)), pl=planOf(q);
