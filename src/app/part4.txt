@@ -41,9 +41,9 @@
 
   if(owner) $('#back').onclick=()=>show('editor');
   const rb=$('#rcbtn'); if(rb) rb.onclick=async()=>{ const f=$('#rcpt').files[0], m=$('#rcmsg'); if(!f){m.textContent='בחרו קובץ של אישור ההעברה.';return} if(owner||!PID){m.textContent='בתצוגה המקדימה לא נשלח קובץ.';return}
-    rb.disabled=true; m.textContent='שולח…';
+    const pay=$('#rpay')?$('#rpay').value:rb.dataset.pay; rb.disabled=true; m.textContent='שולח…';
     try{ let b=f; if(/^image\/(jpeg|png|webp)/.test(f.type)&&f.size>1.5e6){ const u=await toJpegURL(f,1800); b=await (await fetch(u)).blob() }
-      await API('/api/pub/'+PID+'/receipt?pay='+rb.dataset.pay,{method:'POST',headers:{'content-type':b.type||'application/octet-stream'},body:b}); JUST='rec:'+rb.dataset.pay; const d=await API('/api/pub/'+PID); LIVE=d; renderClient(d.q,{...DEF_SET,...d.s},false); document.getElementById('s3').scrollIntoView(); }
+      await API('/api/pub/'+PID+'/receipt?pay='+pay,{method:'POST',headers:{'content-type':b.type||'application/octet-stream'},body:b}); JUST='rec:'+pay; const d=await API('/api/pub/'+PID); LIVE=d; renderClient(d.q,{...DEF_SET,...d.s},false); document.getElementById('s3').scrollIntoView(); }
     catch(e){ rb.disabled=false; m.textContent='השליחה נכשלה ('+e.message+'). נסו שוב.' } };
   show('client');
 }
