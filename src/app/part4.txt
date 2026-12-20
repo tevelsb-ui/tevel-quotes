@@ -29,7 +29,7 @@
       if(ok){ sg.innerHTML='<img class="seal" src="'+SEAL+'" alt="" style="float:left;height:110px;margin:0 0 6px 12px;transform:rotate(-8deg)"><b>אישור חתום · הצעה '+esc(qno(q))+'</b><br>'+esc(n)+' · '+esc(fd(new Date()))+'<br>סך '+nis(T.tot)+'<br><img alt="חתימה" src="'+cv.toDataURL('image/png')+'">'; } };
     wa.onclick=async()=>{ if(owner||!PID){ $('#wamsg').textContent='בתצוגה המקדימה לא נשלח אישור.'; return }
       wa.disabled=true; $('#wamsg').textContent='שולח…';
-      try{ await API('/api/pub/'+PID+'/approve',JSONB({name:v('sn'),inv:v('sinv'),invid:v('sinvid'),desc:v('sdesc'),sig:cv.toDataURL('image/png')})); const d=await API('/api/pub/'+PID); LIVE=d; renderClient(d.q,{...DEF_SET,...d.s},false); document.getElementById('s3').scrollIntoView({behavior:'smooth'}) }
+      try{ await API('/api/pub/'+PID+'/approve',JSONB({name:v('sn'),inv:v('sinv'),invid:v('sinvid'),desc:v('sdesc'),sig:cv.toDataURL('image/png')})); JUST='appr'; const d=await API('/api/pub/'+PID); LIVE=d; renderClient(d.q,{...DEF_SET,...d.s},false); document.getElementById('s3').scrollIntoView({behavior:'smooth'}) }
       catch(e){ wa.disabled=false; $('#wamsg').textContent='לא הצלחנו לשמור את האישור ('+e.message+'). נסו שוב, או כתבו לנו בוואטסאפ.' } };
     cv.addEventListener('pointerdown',e=>{down=true; try{cv.setPointerCapture(e.pointerId)}catch(_){} const [x,y]=pt(e); cx.beginPath(); cx.moveTo(x,y)});
     cv.addEventListener('pointermove',e=>{if(!down)return; const [x,y]=pt(e); cx.lineTo(x,y); cx.stroke(); if(!drawn){drawn=true; $('#sigph').classList.add('hide')}});
@@ -43,7 +43,7 @@
   const rb=$('#rcbtn'); if(rb) rb.onclick=async()=>{ const f=$('#rcpt').files[0], m=$('#rcmsg'); if(!f){m.textContent='בחרו קובץ של אישור ההעברה.';return} if(owner||!PID){m.textContent='בתצוגה המקדימה לא נשלח קובץ.';return}
     rb.disabled=true; m.textContent='שולח…';
     try{ let b=f; if(/^image\/(jpeg|png|webp)/.test(f.type)&&f.size>1.5e6){ const u=await toJpegURL(f,1800); b=await (await fetch(u)).blob() }
-      await API('/api/pub/'+PID+'/receipt?pay='+rb.dataset.pay,{method:'POST',headers:{'content-type':b.type||'application/octet-stream'},body:b}); const d=await API('/api/pub/'+PID); LIVE=d; renderClient(d.q,{...DEF_SET,...d.s},false); document.getElementById('s3').scrollIntoView(); }
+      await API('/api/pub/'+PID+'/receipt?pay='+rb.dataset.pay,{method:'POST',headers:{'content-type':b.type||'application/octet-stream'},body:b}); JUST='rec:'+rb.dataset.pay; const d=await API('/api/pub/'+PID); LIVE=d; renderClient(d.q,{...DEF_SET,...d.s},false); document.getElementById('s3').scrollIntoView(); }
     catch(e){ rb.disabled=false; m.textContent='השליחה נכשלה ('+e.message+'). נסו שוב.' } };
   show('client');
 }
@@ -73,5 +73,5 @@ function renderEditor(){
 function fld(id,label,val,type='text',extra=''){return '<div class="f"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="'+type+'" value="'+esc(val)+'" '+extra+'></div>'}
 function renderForm(){
   const q=cur, p=$('#pane');
-  p.innerHTML='<div class="row" style="justify-content:space-between"><h2 style="margin:0">הצעה '+esc(qno(q))+'</h2><div class="row"><select id="st" class="ibtn" style="padding:0 10px" aria-label="סטטוס">'+STATUS.map((s,k)=>'<option value="'+k+'"'+(k==(q.st||0)?' selected':'')+'>'+s+'</option>').join('')+'</select><button class="btn alt" id="dup">שכפול</button><button class="btn alt" id="del">מחיקה</button></div></div>'+
+  p.innerHTML='<div class="row" style="justify-content:space-between"><h2 style="margin:0">הצעה '+esc(qno(q))+'</h2><div class="row"><select id="st" class="ibtn" style="padding:0 10px" aria-label="סטטוס">'+STATUS.map((s,k)=>'<option value="'+k+'"'+(k==(q.st||0)?' selected':'')+'>'+s+'</option>').join('')+'</select><button class="btn alt" id="dup">שכפול</button><button class="btn alt" id="del">מחיקה</button></div></div><div id="apb">'+apprBanner(q)+'</div>'+
   '<h2>פרטי הלקוח</h2><div class="g2">'+fld('cn','שמות הלקוחות',q.cl.n)+fld('ca','כתובת',q.cl.addr)+fld('cp','טלפון',q.cl.ph,'tel')+fld('ce','מייל',q.cl.em,'email')+fld('rf','מעצב/ת מפנה (שם וטלפון)',q.ref)+fld('pj','שם הפרויקט',q.proj)+'</div>'+
