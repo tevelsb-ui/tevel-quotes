@@ -16,7 +16,7 @@
 const SEAL = '/a/96c7922ac7.svg';
 const API = (p,o={}) => fetch(p, o).then(async r=>{ const ct=r.headers.get('content-type')||''; const body = ct.includes('json') ? await r.json() : await r.text(); if(!r.ok) throw new Error((body&&body.error)||String(body).slice(0,200)||('HTTP '+r.status)); return body; });
 const JSONB = o => ({method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)});
-let PID=null, LIVE={}, APPR={}, REC={};
+let PID=null, LIVE={}, APPR={}, REC={}, JUST='';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nis = n => Math.round(Number(n)||0).toLocaleString('he-IL') + ' ₪';
