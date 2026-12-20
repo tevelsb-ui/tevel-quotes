@@ -15,7 +15,7 @@
   const bind=(id,fn,ev='input')=>$('#'+id).addEventListener(ev,()=>{fn($('#'+id));changed()});
   bind('cn',x=>q.cl.n=x.value);bind('ca',x=>q.cl.addr=x.value);bind('cp',x=>q.cl.ph=x.value);bind('ce',x=>q.cl.em=x.value);bind('rf',x=>q.ref=x.value);bind('pj',x=>q.proj=x.value);
   bind('no',x=>q.no=x.value);bind('dt',x=>q.date=x.value);bind('vd',x=>q.valid=Number(x.value)||14);bind('vt',x=>q.vat=x.value,'change');bind('rt',x=>q.rate=Number(x.value)||0);
-  bind('dy',x=>q.days=x.value);bind('bs',x=>q.basis=x.value);bind('hl',x=>q.hl=Number(x.value)||0);bind('pl',x=>{q.plan=x.value;q.stg=false},'change');bind('ms',x=>q.meas=x.checked,'change');bind('dl',x=>q.noDel=!x.checked,'change');bind('fl',x=>q.full=x.checked,'change');bind('nt',x=>q.notes=x.value);bind('sgn',x=>q.sigN=x.value);bind('sgd',x=>q.sigD=x.value);bind('inv',x=>q.inv=x.value);
+  bind('dy',x=>q.days=x.value);bind('bs',x=>q.basis=x.value);bind('hl',x=>q.hl=Number(x.value)||0);bind('pl',x=>{q.plan=x.value;q.stg=false},'change');bind('ms',x=>q.meas=x.checked,'change');bind('dl',x=>{q.noDel=!x.checked; if($('#pl')) $('#pl').value=planOf(q)},'change');bind('fl',x=>q.full=x.checked,'change');bind('nt',x=>q.notes=x.value);bind('sgn',x=>q.sigN=x.value);bind('sgd',x=>q.sigD=x.value);bind('inv',x=>q.inv=x.value);
   bind('st',x=>{q.st=Number(x.value);renderEditor()},'change');
   $('#addi').onclick=()=>{q.items.push({c:'נג-'+(q.items.length+1),t:'',s:'ע"פ תכנית.',p:''});drawItems();changed()};
   $('#dup').onclick=()=>{const c=JSON.parse(JSON.stringify(q));Object.assign(c,{id:'q'+Date.now().toString(36),no:'',date:iso(new Date()),st:0,cl:{n:'',addr:'',ph:'',em:''}});quotes.push(c);cur=c;persist(c);renderEditor()};
