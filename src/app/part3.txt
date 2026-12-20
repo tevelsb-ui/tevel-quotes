@@ -48,9 +48,13 @@ function paidBlock(q,S,T){
   let h='<h2><span class="bi bi-sprout"></span>תשלומים</h2>'+waBox(q,S,T)+'<div class="ok" style="margin:0 0 14px">✓ ההצעה וההסכם אושרו'+(A&&A.name?' ע"י '+esc(A.name):(q.sigN?' ע"י '+esc(q.sigN):''))+(A&&A.at?' בתאריך '+esc(fd(new Date(A.at))):(q.sigD?' בתאריך '+esc(fd(pd(q.sigD))):''))+'.'+(A&&A.sig&&/^data:image\/png;base64,/.test(A.sig)?'<br><img alt="חתימה" src="'+A.sig+'" style="max-width:220px;background:#fff;border-radius:6px;margin-top:6px">':'')+'</div>';
   const recList = rec.length ? '<div class="bank" style="margin-top:12px"><b>אישורי העברה שנשלחו</b><ul class="notes">'+rec.map(r=>'<li>תשלום '+(Number(r.pay)+1)+' · '+esc(fd(new Date(r.at)))+(T.pays[r.pay]&&T.pays[r.pay].d?' · <span class="pd">✓ התקבל</span>':' · <span class="un">ממתין לאישור תבל</span>')+'</li>').join('')+'</ul></div>' : '';
   if(n<0) return h+'<div class="bank"><b>כל התשלומים שולמו. תודה רבה!</b></div>'+recList;
-  const sent = rec.some(r=>Number(r.pay)===n);
-  return h+'<div class="bank"><b>התשלום הבא: תשלום '+(n+1)+' · '+nis(p.a)+'</b> ('+p.pc+'%, '+esc(p.w)+')<br>נותר לתשלום בסך הכל: '+nis(T.left)+'<br><br>'+(S.bank?lines(S.bank).map(esc).join('<br>'):'')+(S.bit?'<br>ביט / פייבוקס: '+esc(S.bit):'')+'</div>'+
-   '<div class="f" style="margin-top:14px"><label for="rcpt">העלאת אישור העברה לתשלום '+(n+1)+(sent?' (כבר נשלח אישור – אפשר לשלוח עוד)':'')+'</label><input id="rcpt" type="file" accept="image/*,application/pdf"></div><button class="btn rust" id="rcbtn" type="button" data-pay="'+n+'">שליחת אישור ההעברה</button><p class="msg" id="rcmsg"></p>'+recList;
+  const hasRec=k=>rec.some(r=>Number(r.pay)===k), open=T.pays.map((x,k)=>k).filter(k=>!T.pays[k].d);
+  const def=open.find(k=>!hasRec(k)); const sel=def===undefined?n:def;
+  const status='<div class="bank" style="margin-bottom:14px"><b>מצב התשלומים</b><ul class="notes">'+T.pays.map((x,k)=>'<li>תשלום '+(k+1)+' · '+nis(x.a)+' ('+x.pc+'%, '+esc(x.w)+') · '+(x.d?'<span class="pd">✓ שולם</span>':hasRec(k)?'<span class="un">אישור העברה נשלח – ממתין לאישור תבל</span>':'<span class="un">פתוח לתשלום</span>')+'</li>').join('')+'</ul>נותר לתשלום בסך הכל: <b>'+nis(T.left)+'</b></div>';
+  return h+status+'<div class="bank">'+(S.bank?lines(S.bank).map(esc).join('<br>'):'')+(S.bit?'<br>ביט / פייבוקס: '+esc(S.bit):'')+'</div>'+
+   '<h3 style="margin-top:18px">ביצעתם העברה? שלחו לנו את האישור</h3>'+
+   '<div class="f"><label for="rpay">ההעברה היא עבור</label><select id="rpay">'+open.map(k=>'<option value="'+k+'"'+(k===sel?' selected':'')+'>תשלום '+(k+1)+' · '+nis(T.pays[k].a)+' – '+esc(T.pays[k].w)+(hasRec(k)?' (כבר נשלח אישור)':'')+'</option>').join('')+'</select></div>'+
+   '<div class="f"><label for="rcpt">אישור ההעברה (צילום מסך או PDF)</label><input id="rcpt" type="file" accept="image/*,application/pdf"></div><button class="btn rust" id="rcbtn" type="button" data-pay="'+sel+'">שליחת אישור ההעברה</button><p class="msg" id="rcmsg"></p>'+recList;
 }
 function renderClient(q,S,owner){
   const T=totals(q), ap=!!(q.sigN||T.pays[0].d||(LIVE&&LIVE.appr)), until=fd(new Date(pd(q.date).getTime()+(q.valid||14)*864e5)), vl=q.vat==='incl'?'כולל מע"מ':'+ מע"מ';
