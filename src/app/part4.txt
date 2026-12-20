@@ -56,6 +56,9 @@ async function load(){
   const r=await API('/api/data'); quotes=r.quotes||[]; S={...DEF_SET,...(r.cfg||{})}; S.bank=S.bank||DEF_SET.bank; APPR=r.appr||{}; REC=r.rec||{};
 }
 async function persist(q){ try{ const {_undo,...b}=q; await API('/api/quotes/'+encodeURIComponent(q.id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(q)}); return true }catch(e){ const m=document.querySelector('.side .msg:last-child'); if(m) m.textContent='שגיאה בשמירה: '+e.message; return false } }
+function nextNo(y){ y=String(y); let mx=Number((S.seq||{})[y])||0;
+  quotes.forEach(x=>{const m=String(x.no||'').trim().match(/^(\d{4})-(\d+)$/); if(m&&m[1]===y) mx=Math.max(mx,Number(m[2]))}); return mx+1; }
+function assignNo(q){ const y=pd(q.date).getFullYear(), n=nextNo(y); q.no=y+'-'+String(n).padStart(2,'0'); S.seq={...(S.seq||{}),[y]:n}; saveCfg().catch(()=>{}); }
 async function saveCfg(){ await API('/api/cfg',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(S)}) }
 function sortQ(){quotes.sort((a,b)=>String(b.date+b.id).localeCompare(String(a.date+a.id)))}
 
@@ -64,7 +67,7 @@ function renderEditor(){
   e.innerHTML='<div class="ed"><aside class="side"><button class="btn rust" id="nq">+ הצעה חדשה</button><h2>הצעות</h2><div class="ql">'+
    (quotes.length?quotes.map(q=>'<button class="qi'+(cur&&q.id===cur.id?' on':'')+'" data-id="'+esc(q.id)+'"><b>'+esc(q.cl?.n||'ללא שם')+'<span class="st s'+(q.st||0)+'">'+esc(STATUS[q.st||0])+'</span></b><span>'+esc(qno(q))+' · '+esc(fd(pd(q.date)))+' · '+nis(totals(q).tot)+'</span></button>').join(''):'<p class="msg">עוד אין הצעות. לחצי על "הצעה חדשה".</p>')+
    '</div><button class="btn alt" id="cfgb">הגדרות קבועות</button><p class="msg">'+'נשמר אוטומטית.'+' <a href="#" id="logout" style="color:inherit">יציאה</a>'+'</p></aside><main class="pane" id="pane"></main></div>';
-  e.querySelector('#nq').onclick=()=>{cur=newQuote(quotes);quotes.push(cur);persist(cur);renderEditor()};
+  e.querySelector('#nq').onclick=()=>{cur=newQuote(quotes);assignNo(cur);quotes.push(cur);persist(cur);renderEditor()};
   e.querySelectorAll('.qi').forEach(b=>b.onclick=()=>{cur=quotes.find(q=>q.id===b.dataset.id);renderEditor()});
   e.querySelector('#cfgb').onclick=renderCfg;
   if(!cur&&quotes.length) cur=quotes[0];
