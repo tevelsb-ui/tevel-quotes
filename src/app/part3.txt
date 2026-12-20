@@ -24,9 +24,14 @@ function filesBlock(q){
     return /pdf/.test(x.t)?'<a class="gi pdf" href="'+u+'" target="_blank" rel="noopener"><span>PDF</span><b>'+esc(x.c||x.n||'קובץ')+'</b></a>'
       :'<a class="gi" href="'+u+'" target="_blank" rel="noopener"><img src="'+u+'" alt="'+esc(x.c||x.n||'')+'" loading="lazy"><b>'+esc(x.c||'')+'</b></a>'}).join('')+'</div></div>';
 }
+function waBox(q,S,T){ if(!JUST) return ''; const num=String(S.wa||'').replace(/\D/g,'').replace(/^0/,'972'); if(num.length<11) return '';
+  const A=(LIVE&&LIVE.appr)||{}; let t;
+  if(JUST==='appr') t='שלום, אישרתי וחתמתי על הצעת המחיר '+qno(q)+(q.proj?' ('+q.proj+')':'')+'. '+(A.name||'');
+  else { const k=Number(JUST.split(':')[1]), pp=T.pays[k]; t='שלום, העליתי אישור העברה לתשלום '+(k+1)+(pp?' בסך '+nis(pp.a):'')+' עבור הצעה '+qno(q)+'. '+(A.name||q.cl.n||''); }
+  return '<div class="ok" style="margin:0 0 14px">'+(JUST==='appr'?'✓ האישור נשמר ונשלח אלינו.':'✓ אישור ההעברה נשלח אלינו.')+'<br>רוצים לעדכן אותנו גם בוואטסאפ?<br><a class="btn rust" style="margin-top:8px" target="_blank" rel="noopener" href="https://wa.me/'+num+'?text='+encodeURIComponent(t.trim())+'">שליחת הודעה לתבל בוואטסאפ</a></div>'; }
 function paidBlock(q,S,T){
   const n=T.next, p=T.pays[n], A=(LIVE&&LIVE.appr)||null, rec=(LIVE&&LIVE.rec)||[];
-  let h='<h2><span class="bi bi-sprout"></span>תשלומים</h2><div class="ok" style="margin:0 0 14px">✓ ההצעה וההסכם אושרו'+(A&&A.name?' ע"י '+esc(A.name):(q.sigN?' ע"י '+esc(q.sigN):''))+(A&&A.at?' בתאריך '+esc(fd(new Date(A.at))):(q.sigD?' בתאריך '+esc(fd(pd(q.sigD))):''))+'.'+(A&&A.sig&&/^data:image\/png;base64,/.test(A.sig)?'<br><img alt="חתימה" src="'+A.sig+'" style="max-width:220px;background:#fff;border-radius:6px;margin-top:6px">':'')+'</div>';
+  let h='<h2><span class="bi bi-sprout"></span>תשלומים</h2>'+waBox(q,S,T)+'<div class="ok" style="margin:0 0 14px">✓ ההצעה וההסכם אושרו'+(A&&A.name?' ע"י '+esc(A.name):(q.sigN?' ע"י '+esc(q.sigN):''))+(A&&A.at?' בתאריך '+esc(fd(new Date(A.at))):(q.sigD?' בתאריך '+esc(fd(pd(q.sigD))):''))+'.'+(A&&A.sig&&/^data:image\/png;base64,/.test(A.sig)?'<br><img alt="חתימה" src="'+A.sig+'" style="max-width:220px;background:#fff;border-radius:6px;margin-top:6px">':'')+'</div>';
   const recList = rec.length ? '<div class="bank" style="margin-top:12px"><b>אישורי העברה שנשלחו</b><ul class="notes">'+rec.map(r=>'<li>תשלום '+(Number(r.pay)+1)+' · '+esc(fd(new Date(r.at)))+(T.pays[r.pay]&&T.pays[r.pay].d?' · <span class="pd">✓ התקבל</span>':' · <span class="un">ממתין לאישור תבל</span>')+'</li>').join('')+'</ul></div>' : '';
   if(n<0) return h+'<div class="bank"><b>כל התשלומים שולמו. תודה רבה!</b></div>'+recList;
   const sent = rec.some(r=>Number(r.pay)===n);
