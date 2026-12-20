@@ -113,8 +113,43 @@ async function runAI(env, prompt, images) {
   throw lastErr || new Error('ai_failed');
 }
 
+async function keepAppr(env, id, q) {
+  const a = await env.DB.prepare('SELECT data FROM appr WHERE qid=?').bind(id).first(); if (!a) return;
+  const old = await env.DB.prepare('SELECT data FROM quotes WHERE id=?').bind(id).first(); const o = old ? JSON.parse(old.data) : {};
+  for (const k of ['sigN', 'sigD', 'inv']) if (!q[k] && o[k]) q[k] = o[k];
+  q.st = Math.max(Number(q.st || 0), Number(o.st || 0), 2);
+}
+function b64(buf) { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+const NIS = n => '₪' + Math.round(Number(n) || 0).toLocaleString('he-IL');
+function htmlEsc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+async function notify(env, origin, ev) {
+  if (!env.MAIL_HOOK || !env.MAIL_KEY) return { ok: false, error: 'mail_not_configured' };
+  try {
+    let q = {}; if (ev.qid) { const r = await env.DB.prepare('SELECT data FROM quotes WHERE id=?').bind(ev.qid).first(); if (r) q = JSON.parse(r.data); }
+    const cl = (q.cl && q.cl.n) || 'לקוח'; const no = q.no ? String(q.no) : ''; const proj = q.proj ? ' · ' + q.proj : '';
+    const link = ev.pid ? origin + '/q/' + ev.pid : ''; const ed = origin + '/';
+    let subject, rows = [], att = [];
+    if (ev.kind === 'approve') {
+      const a = ev.appr; subject = '✓ ' + cl + ' אישר/ה את הצעת המחיר' + (no ? ' ' + no : '') + proj;
+      rows = [['אושר ע"י', a.name], ['תאריך', new Date(a.at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' })], ['חשבונית על שם', a.inv], ['ת.ז. / ח.פ.', a.invid], ['פירוט לחשבונית', a.desc]];
+      att.push({ name: 'חתימה - ' + cl + '.png', type: 'image/png', data: a.sig.split(',')[1] });
+    } else if (ev.kind === 'receipt') {
+      subject = '💰 ' + cl + ' העלה/תה אישור העברה לתשלום ' + (ev.pay + 1) + proj;
+      rows = [['לקוח', cl], ['תשלום', String(ev.pay + 1)], ['תאריך', new Date().toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' })]];
+      const ext = ev.type === 'application/pdf' ? 'pdf' : (ev.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+      att.push({ name: 'אישור העברה - ' + cl + ' - תשלום ' + (ev.pay + 1) + '.' + ext, type: ev.type, data: b64(ev.buf) });
+    } else { subject = 'בדיקה: התראות מייל ממערכת ההצעות של תבל'; rows = [['מצב', 'המיילים מגיעים. מעכשיו תקבלי מייל על כל אישור הצעה ועל כל אישור העברה.']]; }
+    const html = '<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px;color:#1e271a"><h2 style="color:#3A4A37;margin:0 0 12px">' + htmlEsc(subject) + '</h2><table style="border-collapse:collapse">' +
+      rows.filter(r => r[1]).map(r => '<tr><td style="padding:4px 0 4px 16px;color:#666">' + htmlEsc(r[0]) + '</td><td style="padding:4px 0"><b>' + htmlEsc(r[1]) + '</b></td></tr>').join('') + '</table>' +
+      (att.length ? '<p>' + (ev.kind === 'receipt' ? 'אישור ההעברה מצורף למייל. אחרי שבדקת שהכסף נכנס, סמני את התשלום כשולם בעורך.' : 'החתימה מצורפת למייל.') + '</p>' : '') +
+      (link ? '<p><a href="' + link + '" style="color:#9D481E">ההצעה כפי שהלקוח רואה אותה</a></p>' : '') + '<p><a href="' + ed + '" style="color:#9D481E">לעורך ההצעות</a></p></div>';
+    const res = await fetch(env.MAIL_HOOK, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: env.MAIL_KEY, subject, html, attachments: att }), redirect: 'follow' });
+    const t = await res.text(); return { ok: res.ok && /"ok"\s*:\s*true/.test(t), status: res.status, body: t.slice(0, 300) };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url); const p = url.pathname; const M = req.method;
     try {
       await ensureSchema(env);
@@ -152,6 +187,7 @@ export default {
         await env.DB.prepare('INSERT INTO appr (qid,pid,data,at) VALUES (?,?,?,?)').bind(pub.qid, m[1], JSON.stringify(data), at).run();
         const qr = await env.DB.prepare('SELECT data FROM quotes WHERE id=?').bind(pub.qid).first();
         if (qr) { const q = JSON.parse(qr.data); const d = new Date(at + 2 * 3600e3).toISOString().slice(0, 10); q.sigN = name; q.sigD = q.sigD || d; q.inv = [data.inv, data.invid, data.desc].filter(Boolean).join(' · '); q.st = Math.max(Number(q.st || 0), 2); await env.DB.prepare('UPDATE quotes SET data=?, updated=? WHERE id=?').bind(JSON.stringify(q), at, pub.qid).run(); }
+        if (ctx) ctx.waitUntil(notify(env, url.origin, { kind: 'approve', qid: pub.qid, pid: m[1], appr: data }));
         return json({ ok: true });
       }
       if ((m = p.match(/^\/api\/pub\/([A-Za-z0-9]{6,40})\/receipt$/)) && M === 'POST') {
@@ -161,6 +197,7 @@ export default {
         const buf = await readBody(req, 15 * 1024 * 1024); if (!buf.byteLength) return err('קובץ ריק');
         const file = await storeFile(env, buf, type, 'r_'); const pay = Math.max(0, Math.min(5, parseInt(url.searchParams.get('pay') || '0', 10) || 0));
         await env.DB.prepare('INSERT INTO receipts (id,qid,pid,pay,file,type,at) VALUES (?,?,?,?,?,?,?)').bind(rid(12), pub.qid, m[1], pay, file, type, Date.now()).run();
+        if (ctx) ctx.waitUntil(notify(env, url.origin, { kind: 'receipt', qid: pub.qid, pid: m[1], pay, type, buf }));
         return json({ ok: true });
       }
 
@@ -190,11 +227,11 @@ export default {
         if (p === '/api/data' && M === 'GET') {
           const qs = (await env.DB.prepare('SELECT id, data FROM quotes').all()).results.map(r => ({ ...JSON.parse(r.data), id: r.id }));
           const ap = {}; for (const r of (await env.DB.prepare('SELECT qid, data FROM appr').all()).results) ap[r.qid] = JSON.parse(r.data);
-          const rec = {}; for (const r of (await env.DB.prepare('SELECT qid, pay, file, at FROM receipts ORDER BY at').all()).results) (rec[r.qid] = rec[r.qid] || []).push({ pay: r.pay, file: r.file, at: r.at });
+          const rec = {}; for (const r of (await env.DB.prepare('SELECT qid, pay, file, type, at FROM receipts ORDER BY at').all()).results) (rec[r.qid] = rec[r.qid] || []).push({ pay: r.pay, file: r.file, type: r.type, at: r.at });
           return json({ quotes: qs, cfg: JSON.parse((await kvGet(env, 'cfg')) || '{}'), appr: ap, rec });
         }
         if ((m = p.match(/^\/api\/quotes\/([A-Za-z0-9_-]{1,64})$/))) {
-          if (M === 'PUT') { const b = await readBody(req, 900000); const q = JSON.parse(new TextDecoder().decode(b)); delete q._undo; await env.DB.prepare('INSERT INTO quotes (id,data,updated) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updated=excluded.updated').bind(m[1], JSON.stringify(q), Date.now()).run(); return json({ ok: true }); }
+          if (M === 'PUT') { const b = await readBody(req, 900000); const q = JSON.parse(new TextDecoder().decode(b)); delete q._undo; await keepAppr(env, m[1], q); await env.DB.prepare('INSERT INTO quotes (id,data,updated) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updated=excluded.updated').bind(m[1], JSON.stringify(q), Date.now()).run(); return json({ ok: true }); }
           if (M === 'DELETE') { await env.DB.prepare('DELETE FROM quotes WHERE id=?').bind(m[1]).run(); return json({ ok: true }); }
         }
         if ((m = p.match(/^\/api\/quotes\/([A-Za-z0-9_-]{1,64})\/publish$/)) && M === 'POST') {
@@ -207,6 +244,7 @@ export default {
           return json({ pid });
         }
         if (p === '/api/thumb' && M === 'POST') { const type = (req.headers.get('content-type') || '').split(';')[0]; if (type !== 'image/jpeg') return err('bad type'); const buf = await readBody(req, 2 * 1024 * 1024); await env.FILES.put('thumb', buf); return json({ ok: true }); }
+        if (p === '/api/mailtest' && M === 'POST') { const r = await notify(env, url.origin, { kind: 'test' }); return json(r); }
         if (p === '/api/cfg' && M === 'PUT') { const b = await readBody(req, 100000); JSON.parse(new TextDecoder().decode(b)); await kvSet(env, 'cfg', new TextDecoder().decode(b)); return json({ ok: true }); }
         if (p === '/api/files' && M === 'POST') {
           const type = (req.headers.get('content-type') || '').split(';')[0].trim(); if (!OK_TYPES.test(type)) return err('סוג קובץ לא נתמך (תמונה או PDF)');
